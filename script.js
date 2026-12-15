@@ -10,8 +10,8 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbym7B34nULSksjm
 // 2. Configura aquí tus datos de donación
 const DONATION_CONFIG = {
   titular: 'Jonathan Manuel Cortes Corona',
-  banco: 'Nu / BBVA (edita tu banco)',
-  clabe: '0000 0000 0000 0000 00', // Pega tu CLABE interbancaria de 18 dígitos
+  banco: 'BBVA México',
+  clabe: '4152 3141 2556 2903', // Tarjeta de débito BBVA (16 dígitos)
   paypalUrl: '', // Ej. 'https://paypal.me/tuusuario'
   mercadoPagoUrl: '', // Ej. 'https://link.mercadopago.com.mx/tuusuario'
 };
@@ -1521,7 +1521,7 @@ function bindEvents() {
   $('btnOpenDonation').addEventListener('click', () => openModal('modalDonation'));
   $('btnCopyClabe').addEventListener('click', () => {
     const cleanClabe = DONATION_CONFIG.clabe.replace(/\s+/g, '');
-    copyText(cleanClabe, 'CLABE copiada al portapapeles');
+    copyText(cleanClabe, 'Número de tarjeta copiado al portapapeles');
   });
 
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
