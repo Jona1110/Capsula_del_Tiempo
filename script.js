@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * CÁPSULA 2027 — LÓGICA PRINCIPAL + FRASCO ULTRA TRANSPARENTE + LISTÓN 3D CON FÍSICAS
+ * CÁPSULA 2027 — LÓGICA PRINCIPAL + FRASCO ULTRA TRANSPARENTE + LISTÓN EN TAPA
  * ============================================================================
  */
 
@@ -280,7 +280,7 @@ function updateSpherePreview() {
 }
 
 // ============================================================================
-// MOTOR 3D DE LA CÁPSULA (Frasco ultra transparente + Listón central con físicas)
+// MOTOR 3D DE LA CÁPSULA (Frasco cristal + Listón amarrado en la tapa)
 // ============================================================================
 const capsule3D = {
   initialized: false,
@@ -292,6 +292,7 @@ const capsule3D = {
   ribbonGroup: null,
   ribbonBandMesh: null,
   ribbonBowGroup: null,
+  ribbonFabricMat: null,
   ribbonTailL: null,
   ribbonTailR: null,
   sealMesh: null,
@@ -306,11 +307,11 @@ const capsule3D = {
   jarInnerRadius: 1.07,
   jarFloorY: -1.06,
   jarCeilingY: 0.94,
-  ribbonBaseY: -0.14,
+  ribbonBaseY: 1.28,
 
-  // Físicas del listón (banda elástica + moño + colitas colgantes)
+  // Físicas del listón amarrado en la tapa
   ribbonPhysics: {
-    y: -0.14,
+    y: 1.28,
     vy: 0,
     rotY: 0,
     vRotY: 0,
@@ -350,6 +351,33 @@ const capsule3D = {
   animFrameId: null,
 };
 
+const RIBBON_PALETTES = {
+  crema: {
+    fabricHex: 0x6ee7b7,
+    bg: '#ecfdf5',
+    band: '#a7f3d0',
+    border: '#10b981',
+    text: '#064e3b',
+    shadow: 'rgba(255, 255, 255, 0.95)',
+  },
+  lavanda: {
+    fabricHex: 0xc4b5fd,
+    bg: '#f5f3ff',
+    band: '#ddd6fe',
+    border: '#7c3aed',
+    text: '#3b0764',
+    shadow: 'rgba(255, 255, 255, 0.95)',
+  },
+  durazno: {
+    fabricHex: 0xfda4af,
+    bg: '#fff1f2',
+    band: '#fecdd3',
+    border: '#f43f5e',
+    text: '#881337',
+    shadow: 'rgba(255, 255, 255, 0.95)',
+  },
+};
+
 function createSparkleTexture() {
   const c = document.createElement('canvas');
   c.width = 32;
@@ -370,32 +398,8 @@ function createNameRibbonTexture(ownerName, theme, renderer) {
   c.height = 256;
   const ctx = c.getContext('2d');
 
-  const palettes = {
-    crema: {
-      bg: '#ecfdf5',
-      band: '#d1fae5',
-      border: '#34d399',
-      text: '#064e3b',
-      shadow: 'rgba(255, 255, 255, 0.9)',
-    },
-    lavanda: {
-      bg: '#f5f3ff',
-      band: '#ede9fe',
-      border: '#8b5cf6',
-      text: '#3b0764',
-      shadow: 'rgba(255, 255, 255, 0.9)',
-    },
-    durazno: {
-      bg: '#fff1f2',
-      band: '#ffe4e6',
-      border: '#fb7185',
-      text: '#881337',
-      shadow: 'rgba(255, 255, 255, 0.9)',
-    },
-  };
-  const pal = palettes[theme] || palettes.crema;
+  const pal = RIBBON_PALETTES[theme] || RIBBON_PALETTES.crema;
 
-  // Fondo satinado claro con franja central limpia para máxima legibilidad
   const bgGrad = ctx.createLinearGradient(0, 0, 0, 256);
   bgGrad.addColorStop(0, pal.band);
   bgGrad.addColorStop(0.5, pal.bg);
@@ -403,23 +407,20 @@ function createNameRibbonTexture(ownerName, theme, renderer) {
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, 2048, 256);
 
-  // Bordes superior e inferior nítidos
   ctx.fillStyle = pal.border;
-  ctx.fillRect(0, 0, 2048, 18);
-  ctx.fillRect(0, 238, 2048, 18);
+  ctx.fillRect(0, 0, 2048, 20);
+  ctx.fillRect(0, 236, 2048, 20);
 
-  // Líneas finas doradas interiores
   ctx.fillStyle = '#f59e0b';
-  ctx.fillRect(0, 24, 2048, 5);
-  ctx.fillRect(0, 227, 2048, 5);
+  ctx.fillRect(0, 26, 2048, 5);
+  ctx.fillRect(0, 225, 2048, 5);
 
   const rawName = String(ownerName || 'Cápsula').trim();
   const label = `${rawName.toUpperCase()}  •  2027`;
 
-  // Ajuste automático de tamaño para que nombres cortos o largos se lean con nitidez
   let fontSize = 86;
   ctx.font = `800 ${fontSize}px Outfit, sans-serif`;
-  while (ctx.measureText(label).width > 880 && fontSize > 44) {
+  while (ctx.measureText(label).width > 860 && fontSize > 44) {
     fontSize -= 4;
     ctx.font = `800 ${fontSize}px Outfit, sans-serif`;
   }
@@ -427,14 +428,13 @@ function createNameRibbonTexture(ownerName, theme, renderer) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Repetido 2 veces alrededor del cilindro para que siempre sea visible al frente
   [512, 1536].forEach((x) => {
     ctx.save();
     ctx.shadowColor = pal.shadow;
     ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 2;
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
     ctx.strokeText(label, x, 130);
     ctx.fillStyle = pal.text;
     ctx.fillText(label, x, 130);
@@ -450,6 +450,28 @@ function createNameRibbonTexture(ownerName, theme, renderer) {
   }
   tex.needsUpdate = true;
   return tex;
+}
+
+function createRibbonTailGeometry() {
+  // Forma de cinta colgante con corte en V en la punta
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.048, 0);
+  shape.lineTo(0.048, 0);
+  shape.lineTo(0.058, -0.36);
+  shape.lineTo(0, -0.29);
+  shape.lineTo(-0.058, -0.36);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.014,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: 0.004,
+    bevelThickness: 0.004,
+  });
+  geo.translate(0, 0, -0.007);
+  return geo;
 }
 
 function init3DCapsule() {
@@ -560,59 +582,7 @@ function init3DCapsule() {
   baseMesh.position.y = -1.21;
   capsuleGroup.add(baseMesh);
 
-  // Listón a la mitad del frasco (cuerpo principal, radio 1.215) con físicas
-  const ribbonGroup = new THREE.Group();
-  ribbonGroup.position.y = capsule3D.ribbonBaseY;
-  capsuleGroup.add(ribbonGroup);
-
-  const ribbonGeo = new THREE.CylinderGeometry(1.215, 1.215, 0.30, 64, 1, true);
-  // Orientar UV para que el texto aparezca al frente del frasco desde el inicio
-  ribbonGeo.rotateY(-Math.PI / 2);
-
-  const ribbonMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.65,
-    metalness: 0.02,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.14,
-    side: THREE.DoubleSide,
-  });
-  const ribbonBandMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
-  ribbonBandMesh.renderOrder = 3;
-  ribbonGroup.add(ribbonBandMesh);
-
-  // Moño lateral con físicas y dos colitas colgantes independientes
-  const ribbonBowGroup = new THREE.Group();
-  ribbonBowGroup.position.set(1.22, 0, 0);
-  ribbonBowGroup.rotation.y = Math.PI / 2;
-
-  const bowMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.35, metalness: 0.18 });
-  const loopGeo = new THREE.TorusGeometry(0.115, 0.034, 12, 24);
-  const loopL = new THREE.Mesh(loopGeo, bowMat);
-  loopL.position.set(-0.11, 0.03, 0);
-  loopL.rotation.z = 0.42;
-
-  const loopR = new THREE.Mesh(loopGeo, bowMat);
-  loopR.position.set(0.11, 0.03, 0);
-  loopR.rotation.z = -0.42;
-
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 16), bowMat);
-
-  // Colitas del listón con pivote arriba para que oscilen como péndulos
-  const tailGeo = new THREE.BoxGeometry(0.065, 0.32, 0.016);
-  tailGeo.translate(0, -0.16, 0);
-
-  const ribbonTailL = new THREE.Mesh(tailGeo, bowMat);
-  ribbonTailL.position.set(-0.045, -0.02, 0.01);
-  ribbonTailL.rotation.z = -0.22;
-
-  const ribbonTailR = new THREE.Mesh(tailGeo, bowMat);
-  ribbonTailR.position.set(0.045, -0.02, 0.01);
-  ribbonTailR.rotation.z = 0.22;
-
-  ribbonBowGroup.add(loopL, loopR, knot, ribbonTailL, ribbonTailR);
-  ribbonGroup.add(ribbonBowGroup);
-
+  // Tapa del frasco
   const lidGroup = new THREE.Group();
   capsuleGroup.add(lidGroup);
 
@@ -635,6 +605,93 @@ function init3DCapsule() {
   const capButton = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.08, 36), sealMat);
   capButton.position.y = 1.44;
   lidGroup.add(capButton);
+
+  // Listón amarrado alrededor de la tapa (dentro de lidGroup para subir con la tapa)
+  const ribbonGroup = new THREE.Group();
+  ribbonGroup.position.y = capsule3D.ribbonBaseY;
+  lidGroup.add(ribbonGroup);
+
+  const ribbonGeo = new THREE.CylinderGeometry(1.068, 1.102, 0.175, 64, 1, true);
+  ribbonGeo.rotateY(-Math.PI / 2);
+
+  const ribbonMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.58,
+    metalness: 0.03,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.12,
+    side: THREE.DoubleSide,
+  });
+  const ribbonBandMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
+  ribbonBandMesh.renderOrder = 3;
+  ribbonGroup.add(ribbonBandMesh);
+
+  // Material de tela del mismo listón para el nudo, lazadas y colitas
+  const ribbonFabricMat = new THREE.MeshStandardMaterial({
+    color: 0x6ee7b7,
+    roughness: 0.46,
+    metalness: 0.05,
+  });
+
+  // Bordes con volumen para que la cinta abrace la tapa como tela real
+  const bandEdgeTop = new THREE.Mesh(new THREE.TorusGeometry(1.072, 0.012, 10, 64), ribbonFabricMat);
+  bandEdgeTop.rotation.x = Math.PI / 2;
+  bandEdgeTop.position.y = 0.084;
+  const bandEdgeBot = new THREE.Mesh(new THREE.TorusGeometry(1.102, 0.012, 10, 64), ribbonFabricMat);
+  bandEdgeBot.rotation.x = Math.PI / 2;
+  bandEdgeBot.position.y = -0.084;
+  ribbonGroup.add(bandEdgeTop, bandEdgeBot);
+
+  // Nudo amarrado en ángulo frontal-lateral para que se vea el amarre y también el nombre
+  const ribbonBowGroup = new THREE.Group();
+  ribbonBowGroup.position.set(0.77, 0, 0.77);
+  ribbonBowGroup.rotation.y = Math.PI / 4;
+
+  // Anillos cruzados del nudo apretado abrazando el listón
+  const knotCoreGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.13, 18);
+  const knotCore = new THREE.Mesh(knotCoreGeo, ribbonFabricMat);
+  knotCore.rotation.z = Math.PI / 2;
+  knotCore.scale.set(1, 0.85, 0.72);
+
+  const knotWrapL = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.026, 12, 24), ribbonFabricMat);
+  knotWrapL.rotation.y = 0.35;
+  knotWrapL.rotation.x = 0.42;
+  knotWrapL.position.set(-0.012, 0.005, 0.006);
+
+  const knotWrapR = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.026, 12, 24), ribbonFabricMat);
+  knotWrapR.rotation.y = -0.35;
+  knotWrapR.rotation.x = -0.42;
+  knotWrapR.position.set(0.012, -0.005, 0.006);
+
+  // Lazadas del moño aplastadas como tela doblada
+  const loopGeo = new THREE.TorusGeometry(0.125, 0.036, 14, 28);
+  const loopL = new THREE.Mesh(loopGeo, ribbonFabricMat);
+  loopL.position.set(-0.145, 0.038, 0.012);
+  loopL.rotation.z = 0.44;
+  loopL.rotation.y = -0.22;
+  loopL.scale.set(1.18, 0.82, 0.45);
+
+  const loopR = new THREE.Mesh(loopGeo, ribbonFabricMat);
+  loopR.position.set(0.145, 0.038, 0.012);
+  loopR.rotation.z = -0.44;
+  loopR.rotation.y = 0.22;
+  loopR.scale.set(1.18, 0.82, 0.45);
+
+  // Colitas del listón con corte en V colgando desde el nudo con física propia
+  const tailGeo = createRibbonTailGeometry();
+
+  const ribbonTailL = new THREE.Mesh(tailGeo, ribbonFabricMat);
+  ribbonTailL.position.set(-0.042, -0.04, 0.028);
+  ribbonTailL.rotation.z = -0.26;
+  ribbonTailL.rotation.y = -0.14;
+
+  const ribbonTailR = new THREE.Mesh(tailGeo, ribbonFabricMat);
+  ribbonTailR.position.set(0.042, -0.04, 0.028);
+  ribbonTailR.rotation.z = 0.26;
+  ribbonTailR.rotation.y = 0.14;
+
+  ribbonBowGroup.add(knotCore, knotWrapL, knotWrapR, loopL, loopR, ribbonTailL, ribbonTailR);
+  ribbonGroup.add(ribbonBowGroup);
 
   const sparkleCount = 26;
   const sparkleGeo = new THREE.BufferGeometry();
@@ -744,13 +801,12 @@ function init3DCapsule() {
       capsuleGroup.rotation.y += capsule3D.rotVelocity.y;
       capsuleGroup.rotation.x = Math.max(-0.55, Math.min(0.55, capsuleGroup.rotation.x + capsule3D.rotVelocity.x));
 
-      // Transferir inercia al listón y colitas al girar el frasco
       const rp = capsule3D.ribbonPhysics;
       rp.vRotY -= capsule3D.rotVelocity.y * 0.45;
       rp.vTiltX -= capsule3D.rotVelocity.x * 0.35;
-      rp.vBowSwing -= capsule3D.rotVelocity.y * 1.1;
-      rp.vTailL -= capsule3D.rotVelocity.y * 1.6;
-      rp.vTailR -= capsule3D.rotVelocity.y * 1.4;
+      rp.vBowSwing -= capsule3D.rotVelocity.y * 1.15;
+      rp.vTailL -= capsule3D.rotVelocity.y * 1.75;
+      rp.vTailR -= capsule3D.rotVelocity.y * 1.55;
 
       capsule3D.balls.forEach((b) => {
         const p = b.mesh.position;
@@ -797,6 +853,7 @@ function init3DCapsule() {
   capsule3D.ribbonGroup = ribbonGroup;
   capsule3D.ribbonBandMesh = ribbonBandMesh;
   capsule3D.ribbonBowGroup = ribbonBowGroup;
+  capsule3D.ribbonFabricMat = ribbonFabricMat;
   capsule3D.ribbonTailL = ribbonTailL;
   capsule3D.ribbonTailR = ribbonTailR;
   capsule3D.sealMesh = sealMesh;
@@ -888,15 +945,14 @@ function shake3DJar() {
   const dir = Math.random() > 0.5 ? 1 : -1;
   capsule3D.rotVelocity.y += dir * 0.14;
 
-  // Impulso físico también al listón y a sus colitas
   const rp = capsule3D.ribbonPhysics;
-  rp.vy += 0.045;
+  rp.vy += 0.032;
   rp.vRotY -= dir * 0.18;
   rp.vTiltZ += (Math.random() - 0.5) * 0.08;
   rp.vTiltX += (Math.random() - 0.5) * 0.08;
-  rp.vBowSwing -= dir * 0.35;
-  rp.vTailL += (Math.random() - 0.5) * 0.45;
-  rp.vTailR += (Math.random() - 0.5) * 0.45;
+  rp.vBowSwing -= dir * 0.38;
+  rp.vTailL += (Math.random() - 0.5) * 0.55;
+  rp.vTailR += (Math.random() - 0.5) * 0.55;
 
   capsule3D.balls.forEach((b) => {
     if (!b.inPhysics) return;
@@ -914,6 +970,11 @@ function sync3DObjects(data, theme = 'crema', jarStyle = 'ribbon', options = {})
   const lidColors = { crema: 0xa7f3d0, lavanda: 0xc4b5fd, durazno: 0xfecdd3 };
   if (capsule3D.topMesh) {
     capsule3D.topMesh.material.color.setHex(lidColors[theme] || 0xa7f3d0);
+  }
+
+  if (capsule3D.ribbonFabricMat) {
+    const pal = RIBBON_PALETTES[theme] || RIBBON_PALETTES.crema;
+    capsule3D.ribbonFabricMat.color.setHex(pal.fabricHex);
   }
 
   if (capsule3D.ribbonGroup && capsule3D.ribbonBandMesh) {
@@ -972,6 +1033,8 @@ function animate3D() {
       capsule3D.lidGroup.position.y = ease * 0.78;
       capsule3D.lidGroup.rotation.z = -ease * 0.38;
       da.ballObj.mesh.position.y = 2.35 - ease * 0.25;
+      capsule3D.ribbonPhysics.vTailL += 0.025;
+      capsule3D.ribbonPhysics.vTailR -= 0.025;
       if (p >= 1) {
         da.phase = 'dropping';
         da.timer = 0;
@@ -994,10 +1057,9 @@ function animate3D() {
         da.active = false;
         da.phase = 'idle';
         da.jarDip = -0.055;
-        // Rebote del listón cuando cae la tapa
-        capsule3D.ribbonPhysics.vy -= 0.032;
-        capsule3D.ribbonPhysics.vTailL -= 0.14;
-        capsule3D.ribbonPhysics.vTailR += 0.14;
+        capsule3D.ribbonPhysics.vy -= 0.025;
+        capsule3D.ribbonPhysics.vTailL -= 0.22;
+        capsule3D.ribbonPhysics.vTailR += 0.22;
       }
     }
   }
@@ -1033,26 +1095,26 @@ function animate3D() {
     capsule3D.capsuleGroup.rotation.x *= 0.94;
   }
 
-  // Físicas del listón central, moño y colitas colgantes
+  // Físicas del listón amarrado en la tapa, nudo, moño y colitas colgantes
   if (capsule3D.ribbonGroup && capsule3D.ribbonGroup.visible) {
     const rp = capsule3D.ribbonPhysics;
-    const targetY = capsule3D.ribbonBaseY - Math.cos(t * 1.6) * 0.012;
+    const targetY = capsule3D.ribbonBaseY - Math.cos(t * 1.6) * 0.008;
 
-    rp.vy += (targetY - rp.y) * 0.16;
+    rp.vy += (targetY - rp.y) * 0.18;
     rp.vy *= 0.84;
-    rp.y += rp.vy;
+    rp.y = Math.max(1.22, Math.min(1.34, rp.y + rp.vy));
 
-    rp.vRotY += -rp.rotY * 0.11;
+    rp.vRotY += -rp.rotY * 0.12;
     rp.vRotY *= 0.86;
     rp.rotY += rp.vRotY;
 
-    rp.vTiltX += -rp.tiltX * 0.14;
+    rp.vTiltX += -rp.tiltX * 0.16;
     rp.vTiltX *= 0.84;
-    rp.tiltX = Math.max(-0.14, Math.min(0.14, rp.tiltX + rp.vTiltX));
+    rp.tiltX = Math.max(-0.08, Math.min(0.08, rp.tiltX + rp.vTiltX));
 
-    rp.vTiltZ += -rp.tiltZ * 0.14;
+    rp.vTiltZ += -rp.tiltZ * 0.16;
     rp.vTiltZ *= 0.84;
-    rp.tiltZ = Math.max(-0.14, Math.min(0.14, rp.tiltZ + rp.vTiltZ));
+    rp.tiltZ = Math.max(-0.08, Math.min(0.08, rp.tiltZ + rp.vTiltZ));
 
     capsule3D.ribbonGroup.position.y = rp.y;
     capsule3D.ribbonGroup.rotation.y = rp.rotY;
@@ -1063,12 +1125,12 @@ function animate3D() {
       rp.vBowSwing += -rp.bowSwing * 0.12;
       rp.vBowSwing *= 0.88;
       rp.bowSwing += rp.vBowSwing;
-      capsule3D.ribbonBowGroup.rotation.z = rp.bowSwing * 0.45;
+      capsule3D.ribbonBowGroup.rotation.z = rp.bowSwing * 0.38;
     }
 
     if (capsule3D.ribbonTailL && capsule3D.ribbonTailR) {
-      const restL = -0.22 + Math.sin(t * 2.1) * 0.03;
-      const restR = 0.22 - Math.sin(t * 2.1 + 0.5) * 0.03;
+      const restL = -0.26 + Math.sin(t * 2.1) * 0.035;
+      const restR = 0.26 - Math.sin(t * 2.1 + 0.5) * 0.035;
 
       rp.vTailL += (restL - rp.tailAngleL) * 0.12;
       rp.vTailL *= 0.88;
@@ -1080,8 +1142,8 @@ function animate3D() {
 
       capsule3D.ribbonTailL.rotation.z = rp.tailAngleL;
       capsule3D.ribbonTailR.rotation.z = rp.tailAngleR;
-      capsule3D.ribbonTailL.rotation.x = Math.max(-0.45, Math.min(0.45, -rp.vy * 5 + rp.tiltX * 1.4));
-      capsule3D.ribbonTailR.rotation.x = Math.max(-0.45, Math.min(0.45, -rp.vy * 4.5 + rp.tiltX * 1.2));
+      capsule3D.ribbonTailL.rotation.x = Math.max(-0.45, Math.min(0.45, -rp.vy * 6 + rp.tiltX * 1.5));
+      capsule3D.ribbonTailR.rotation.x = Math.max(-0.45, Math.min(0.45, -rp.vy * 5.2 + rp.tiltX * 1.3));
     }
   }
 
