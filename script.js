@@ -1962,11 +1962,14 @@ function openInspectBallModal(meta) {
     }
   }
 
-  if (meta.desbloqueada && meta.mensaje) {
+  if (meta.desbloqueada && meta.esDueno && meta.mensaje) {
     $('inspectMessageText').textContent = meta.mensaje;
     $('inspectMessageText').classList.remove('locked');
   } else if (meta.esDueno) {
     $('inspectMessageText').textContent = 'Mensaje sellado hasta el 1 de enero de 2027 a medianoche.';
+    $('inspectMessageText').classList.add('locked');
+  } else if (meta.desbloqueada) {
+    $('inspectMessageText').textContent = 'Solo el dueño de la cápsula puede leer este recuerdo.';
     $('inspectMessageText').classList.add('locked');
   } else {
     $('inspectMessageText').textContent = 'Este recuerdo es secreto hasta el 1 de enero de 2027.';
@@ -2527,7 +2530,9 @@ function renderCapsule(data, options = {}) {
     : 'Sellada hasta el 1 de enero';
 
   $('capsuleSubtitle').textContent = isUnlocked
-    ? 'Llegó el 2027. Toca cada pelotita para leer el recuerdo.'
+    ? (isOwner
+        ? 'Llegó el 2027. Toca cada pelotita para leer el recuerdo.'
+        : `La cápsula de ${data.nombre_dueno} ya abrió. Solo el dueño puede leer los recuerdos.`)
     : `Deja un mensaje secreto para ${data.nombre_dueno}. Se abrirá en Año Nuevo.`;
 
   startCountdown(data.fecha_desbloqueo, isUnlocked);
@@ -2991,14 +2996,14 @@ function demoBackend(action, payload) {
       total_mensajes: msgs.length,
       esferas: msgs.map((m) => ({ color: m.color, categoria: m.categoria })),
       mensajes:
-        desbloqueada || esDueno
+        esDueno
           ? msgs.map((m) => ({
               id_mensaje: m.id_mensaje,
               autor: m.autor,
               categoria: m.categoria,
               color: m.color,
-              mensaje: desbloqueada ? m.mensaje : null,
-              foto: desbloqueada ? (m.foto || '') : '',
+              mensaje: (desbloqueada && esDueno) ? m.mensaje : null,
+              foto: (desbloqueada && esDueno) ? (m.foto || '') : '',
             }))
           : [],
     };
