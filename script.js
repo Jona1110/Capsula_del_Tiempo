@@ -25,11 +25,12 @@ const state = {
   capsule: null,
   selectedTheme: 'crema',
   selectedJarStyle: 'ribbon', // ribbon | seal | minimal
-  selectedCategory: 'Predicción',
+  selectedCategory: 'Agradecimiento',
   selectedColor: '#fda4af',
   selectedFinish: 'g', // g: brillante, p: perlado, m: mate, x: metálico
   selectedPattern: 's', // s: liso, r: franjas, d: lunares, b: degradado, t: estrellas, w: espiral, h: corazón
   selectedExtra: 'n', // n: normal, l: grande, a: con aro, u: luminosa
+  selectedPhotoBase64: '',
   countdownTimer: null,
   isDemoMode: APPS_SCRIPT_URL === 'PEGA_AQUI_TU_URL' || !APPS_SCRIPT_URL.startsWith('http'),
 };
@@ -881,6 +882,7 @@ function createBallObject(item, serverMsg, data, position, inPhysics = true) {
     categoria: (serverMsg && serverMsg.categoria) || item.categoria || 'Recuerdo',
     autor: (serverMsg && serverMsg.autor) || null,
     mensaje: (serverMsg && serverMsg.mensaje) || null,
+    foto: (serverMsg && serverMsg.foto) || '',
     desbloqueada: Boolean(data.desbloqueada),
     esDueno: Boolean(data.es_dueno),
     id_mensaje: serverMsg ? serverMsg.id_mensaje : null,
@@ -1276,6 +1278,350 @@ function animate3D() {
   capsule3D.renderer.render(capsule3D.scene, capsule3D.camera);
 }
 
+
+// ============================================================================
+// VISTA PREVIA 3D EN TIEMPO REAL (PANTALLA DE CREACIÓN)
+// ============================================================================
+const THEME_DISPLAY_NAMES = {
+  crema: 'Salvia',
+  lavanda: 'Lavanda',
+  durazno: 'Durazno',
+};
+
+const JAR_STYLE_DISPLAY_NAMES = {
+  ribbon: 'Listón con tu nombre',
+  seal: 'Sello dorado',
+  minimal: 'Minimalista',
+};
+
+const preview3D = {
+  initialized: false,
+  active: false,
+  scene: null,
+  camera: null,
+  renderer: null,
+  group: null,
+  topMesh: null,
+  sealMesh: null,
+  capButton: null,
+  ribbonGroup: null,
+  ribbonBandMesh: null,
+  ribbonFabricMat: null,
+  isDragging: false,
+  prevX: 0,
+  prevY: 0,
+  rotVelX: 0,
+  rotVelY: 0,
+  animId: null,
+  clock: typeof THREE !== 'undefined' ? new THREE.Clock() : null,
+  elapsed: 0,
+};
+
+function initCreatePreview3D() {
+  const wrapper = $('createPreviewWrapper');
+  const canvas = $('createPreviewCanvas');
+  if (!wrapper || !canvas || typeof THREE === 'undefined') return;
+  if (preview3D.initialized) {
+    updateCreatePreview3D();
+    return;
+  }
+
+  const width = wrapper.clientWidth || 320;
+  const height = wrapper.clientHeight || 225;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
+  camera.position.set(0, 0.55, 6.2);
+  camera.lookAt(0, 0.12, 0);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xdbeafe, 1.1));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+  keyLight.position.set(4, 7, 6);
+  scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.85);
+  rimLight.position.set(-5, 3, -4);
+  scene.add(rimLight);
+
+  const group = new THREE.Group();
+  scene.add(group);
+
+  // Cuerpo de cristal
+  const jarPoints = [
+    new THREE.Vector2(0.01, -1.24),
+    new THREE.Vector2(1.06, -1.24),
+    new THREE.Vector2(1.18, -1.12),
+    new THREE.Vector2(1.20, 0.72),
+    new THREE.Vector2(1.15, 0.92),
+    new THREE.Vector2(1.02, 1.10),
+    new THREE.Vector2(1.04, 1.20),
+  ];
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.08,
+    roughness: 0.02,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    reflectivity: 0.95,
+    side: THREE.FrontSide,
+    depthWrite: false,
+  });
+  const glassBody = new THREE.Mesh(new THREE.LatheGeometry(jarPoints, 48), glassMat);
+  glassBody.renderOrder = 2;
+  group.add(glassBody);
+
+  const edgeRingMat = new THREE.MeshStandardMaterial({
+    color: 0x93c5fd,
+    transparent: true,
+    opacity: 0.36,
+    roughness: 0.1,
+    metalness: 0.15,
+  });
+  const bottomRim = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.02, 14, 56), edgeRingMat);
+  bottomRim.rotation.x = Math.PI / 2;
+  bottomRim.position.y = -1.16;
+  group.add(bottomRim);
+
+  // Tapa
+  const topMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.02, 1.08, 0.28, 48),
+    new THREE.MeshStandardMaterial({ color: 0xa7f3d0, roughness: 0.28, metalness: 0.08 })
+  );
+  topMesh.position.y = 1.28;
+  group.add(topMesh);
+
+  const sealMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.22, metalness: 0.58 });
+  const sealMesh = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.032, 14, 56), sealMat);
+  sealMesh.rotation.x = Math.PI / 2;
+  sealMesh.position.y = 1.15;
+  group.add(sealMesh);
+
+  const capButton = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.08, 32), sealMat);
+  capButton.position.y = 1.44;
+  group.add(capButton);
+
+  // Listón con nudo en la tapa
+  const ribbonGroup = new THREE.Group();
+  ribbonGroup.position.y = 1.28;
+  group.add(ribbonGroup);
+
+  const ribbonGeo = new THREE.CylinderGeometry(1.068, 1.102, 0.175, 56, 1, true);
+  ribbonGeo.rotateY(-Math.PI / 2);
+  const ribbonBandMesh = new THREE.Mesh(
+    ribbonGeo,
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.58,
+      metalness: 0.03,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.12,
+      side: THREE.DoubleSide,
+    })
+  );
+  ribbonBandMesh.renderOrder = 3;
+  ribbonGroup.add(ribbonBandMesh);
+
+  const ribbonFabricMat = new THREE.MeshStandardMaterial({
+    color: 0x6ee7b7,
+    roughness: 0.46,
+    metalness: 0.05,
+  });
+
+  const bandEdgeTop = new THREE.Mesh(new THREE.TorusGeometry(1.072, 0.012, 10, 56), ribbonFabricMat);
+  bandEdgeTop.rotation.x = Math.PI / 2;
+  bandEdgeTop.position.y = 0.084;
+  const bandEdgeBot = new THREE.Mesh(new THREE.TorusGeometry(1.102, 0.012, 10, 56), ribbonFabricMat);
+  bandEdgeBot.rotation.x = Math.PI / 2;
+  bandEdgeBot.position.y = -0.084;
+  ribbonGroup.add(bandEdgeTop, bandEdgeBot);
+
+  const ribbonBowGroup = new THREE.Group();
+  ribbonBowGroup.position.set(0.77, 0, 0.77);
+  ribbonBowGroup.rotation.y = Math.PI / 4;
+
+  const knotCore = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.13, 16), ribbonFabricMat);
+  knotCore.rotation.z = Math.PI / 2;
+  knotCore.scale.set(1, 0.85, 0.72);
+
+  const loopGeo = new THREE.TorusGeometry(0.125, 0.036, 12, 24);
+  const loopL = new THREE.Mesh(loopGeo, ribbonFabricMat);
+  loopL.position.set(-0.145, 0.038, 0.012);
+  loopL.rotation.z = 0.44;
+  loopL.scale.set(1.18, 0.82, 0.45);
+
+  const loopR = new THREE.Mesh(loopGeo, ribbonFabricMat);
+  loopR.position.set(0.145, 0.038, 0.012);
+  loopR.rotation.z = -0.44;
+  loopR.scale.set(1.18, 0.82, 0.45);
+
+  const tailGeo = createRibbonTailGeometry();
+  const tailL = new THREE.Mesh(tailGeo, ribbonFabricMat);
+  tailL.position.set(-0.042, -0.04, 0.028);
+  tailL.rotation.z = -0.26;
+
+  const tailR = new THREE.Mesh(tailGeo, ribbonFabricMat);
+  tailR.position.set(0.042, -0.04, 0.028);
+  tailR.rotation.z = 0.26;
+
+  ribbonBowGroup.add(knotCore, loopL, loopR, tailL, tailR);
+  ribbonGroup.add(ribbonBowGroup);
+
+  // Esferas de muestra dentro del frasco
+  const sampleStyles = [
+    { color: '#fda4af', finish: 'g', pattern: 'd', extra: 'n', pos: [-0.45, -0.88, 0.3] },
+    { color: '#86efac', finish: 'p', pattern: 's', extra: 'n', pos: [0.38, -0.86, 0.35] },
+    { color: '#93c5fd', finish: 'g', pattern: 'r', extra: 'n', pos: [0.02, -0.90, -0.35] },
+    { color: '#fde047', finish: 'm', pattern: 't', extra: 'n', pos: [-0.15, -0.52, 0.1] },
+    { color: '#c4b5fd', finish: 'x', pattern: 's', extra: 'a', pos: [0.46, -0.48, -0.1] },
+  ];
+  sampleStyles.forEach((s) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 24), buildBallMaterial(s));
+    ball.position.set(s.pos[0], s.pos[1], s.pos[2]);
+    ball.renderOrder = 1;
+    if (s.extra === 'a') {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.295, 0.016, 10, 32),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.65 })
+      );
+      ring.rotation.x = Math.PI / 2.3;
+      ball.add(ring);
+    }
+    group.add(ball);
+  });
+
+  // Interacción para girar el preview
+  const getPos = (e) => {
+    const t = e.touches ? e.touches[0] : e;
+    return { x: t.clientX, y: t.clientY };
+  };
+  const onDown = (e) => {
+    const p = getPos(e);
+    preview3D.isDragging = true;
+    preview3D.prevX = p.x;
+    preview3D.prevY = p.y;
+  };
+  const onMove = (e) => {
+    if (!preview3D.isDragging) return;
+    const p = getPos(e);
+    const dx = p.x - preview3D.prevX;
+    const dy = p.y - preview3D.prevY;
+    preview3D.rotVelY = dx * 0.01;
+    preview3D.rotVelX = dy * 0.007;
+    group.rotation.y += preview3D.rotVelY;
+    group.rotation.x = Math.max(-0.45, Math.min(0.45, group.rotation.x + preview3D.rotVelX));
+    preview3D.prevX = p.x;
+    preview3D.prevY = p.y;
+  };
+  const onUp = () => {
+    preview3D.isDragging = false;
+  };
+
+  wrapper.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  wrapper.addEventListener('touchstart', onDown, { passive: true });
+  wrapper.addEventListener('touchmove', onMove, { passive: true });
+  window.addEventListener('touchend', onUp);
+
+  window.addEventListener('resize', () => {
+    if (!preview3D.initialized || !preview3D.active) return;
+    const w = wrapper.clientWidth || 320;
+    const h = wrapper.clientHeight || 225;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+
+  preview3D.scene = scene;
+  preview3D.camera = camera;
+  preview3D.renderer = renderer;
+  preview3D.group = group;
+  preview3D.topMesh = topMesh;
+  preview3D.sealMesh = sealMesh;
+  preview3D.capButton = capButton;
+  preview3D.ribbonGroup = ribbonGroup;
+  preview3D.ribbonBandMesh = ribbonBandMesh;
+  preview3D.ribbonFabricMat = ribbonFabricMat;
+  preview3D.initialized = true;
+
+  updateCreatePreview3D();
+  animateCreatePreview3D();
+}
+
+function updateCreatePreview3D() {
+  const theme = state.selectedTheme || 'crema';
+  const jarStyle = state.selectedJarStyle || 'ribbon';
+  const ownerInput = $('inputOwnerName');
+  const rawName = ownerInput ? ownerInput.value.trim() : '';
+  const displayName = rawName || 'Tu nombre';
+
+  const metaEl = $('createPreviewMeta');
+  if (metaEl) {
+    metaEl.textContent = `${THEME_DISPLAY_NAMES[theme] || 'Salvia'} • ${JAR_STYLE_DISPLAY_NAMES[jarStyle] || 'Listón'}`;
+  }
+
+  if (!preview3D.initialized) return;
+
+  const lidColors = { crema: 0xa7f3d0, lavanda: 0xc4b5fd, durazno: 0xfecdd3 };
+  preview3D.topMesh.material.color.setHex(lidColors[theme] || 0xa7f3d0);
+
+  const pal = RIBBON_PALETTES[theme] || RIBBON_PALETTES.crema;
+  preview3D.ribbonFabricMat.color.setHex(pal.fabricHex);
+
+  const showRibbon = jarStyle === 'ribbon';
+  preview3D.ribbonGroup.visible = showRibbon;
+  if (showRibbon) {
+    preview3D.ribbonBandMesh.material.map = createNameRibbonTexture(displayName, theme, preview3D.renderer);
+    preview3D.ribbonBandMesh.material.needsUpdate = true;
+  }
+
+  const showSeal = jarStyle !== 'minimal';
+  preview3D.sealMesh.visible = showSeal;
+  preview3D.capButton.visible = showSeal;
+}
+
+function animateCreatePreview3D() {
+  if (!preview3D.active) {
+    preview3D.animId = null;
+    return;
+  }
+  preview3D.animId = requestAnimationFrame(animateCreatePreview3D);
+  if (!preview3D.group) return;
+
+  const dt = preview3D.clock ? Math.min(preview3D.clock.getDelta(), 0.05) : 0.016;
+  preview3D.elapsed += dt;
+  preview3D.group.position.y = Math.sin(preview3D.elapsed * 1.7) * 0.03;
+
+  if (!preview3D.isDragging) {
+    preview3D.group.rotation.y += preview3D.rotVelY + 0.0045;
+    preview3D.group.rotation.x += preview3D.rotVelX;
+    preview3D.rotVelX *= 0.9;
+    preview3D.rotVelY *= 0.92;
+    preview3D.group.rotation.x *= 0.94;
+  }
+
+  preview3D.renderer.render(preview3D.scene, preview3D.camera);
+}
+
+function setCreatePreviewActive(active) {
+  preview3D.active = active;
+  if (active) {
+    initCreatePreview3D();
+    if (!preview3D.animId && preview3D.initialized) {
+      animateCreatePreview3D();
+    }
+  } else if (preview3D.animId) {
+    cancelAnimationFrame(preview3D.animId);
+    preview3D.animId = null;
+  }
+}
+
 // ============================================================================
 // MODAL DE INSPECCIÓN AL TOCAR UNA PELOTITA
 // ============================================================================
@@ -1289,6 +1635,17 @@ function openInspectBallModal(meta) {
     $('inspectAuthorName').textContent = `De ${meta.autor}`;
   } else {
     $('inspectAuthorName').textContent = 'Recuerdo sellado';
+  }
+
+  const photoEl = $('inspectPhotoImg');
+  if (photoEl) {
+    if (meta.desbloqueada && meta.foto) {
+      photoEl.src = meta.foto;
+      photoEl.classList.remove('hidden');
+    } else {
+      photoEl.src = '';
+      photoEl.classList.add('hidden');
+    }
   }
 
   if (meta.desbloqueada && meta.mensaje) {
@@ -1364,6 +1721,7 @@ function routeFromUrl() {
 function showView(viewId) {
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(viewId).classList.add('active');
+  setCreatePreviewActive(viewId === 'viewCreate');
 }
 
 function parseCapsuleTheme(rawTema) {
@@ -1393,6 +1751,12 @@ function applyTheme(rawTema) {
 // EVENTOS DE INTERFAZ
 // ==========================================================================
 function bindEvents() {
+  if ($('inputOwnerName')) {
+    $('inputOwnerName').addEventListener('input', () => {
+      updateCreatePreview3D();
+    });
+  }
+
   $('themeSelector').addEventListener('click', (e) => {
     const btn = e.target.closest('.theme-chip');
     if (!btn) return;
@@ -1400,6 +1764,7 @@ function bindEvents() {
     btn.classList.add('active');
     state.selectedTheme = btn.dataset.theme;
     applyTheme(state.selectedTheme);
+    updateCreatePreview3D();
   });
 
   if ($('jarStyleSelector')) {
@@ -1409,6 +1774,7 @@ function bindEvents() {
       document.querySelectorAll('#jarStyleSelector .mini-chip').forEach((c) => c.classList.remove('active'));
       btn.classList.add('active');
       state.selectedJarStyle = btn.dataset.jar;
+      updateCreatePreview3D();
     });
   }
 
@@ -1488,6 +1854,16 @@ function bindEvents() {
   $('inputMsgText').addEventListener('input', (e) => {
     $('charCount').textContent = e.target.value.length;
   });
+
+  if ($('inputMsgPhoto')) {
+    $('inputMsgPhoto').addEventListener('change', handlePhotoSelected);
+  }
+  if ($('btnRemovePhoto')) {
+    $('btnRemovePhoto').addEventListener('click', clearSelectedPhoto);
+  }
+  if ($('btnShareStoryImg')) {
+    $('btnShareStoryImg').addEventListener('click', handleShareStoryImage);
+  }
 
   $('formLeaveMessage').addEventListener('submit', handleLeaveMessage);
 
@@ -1596,8 +1972,29 @@ async function handleCreateCapsule(e) {
   }
 }
 
+function getCachedCapsuleLocal(capsuleId) {
+  try {
+    const raw = localStorage.getItem(`c2027_cache_${capsuleId}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveCachedCapsuleLocal(capsuleId, data) {
+  try {
+    localStorage.setItem(`c2027_cache_${capsuleId}`, JSON.stringify(data));
+  } catch (_) {}
+}
+
 async function loadCapsule(capsuleId, options = {}) {
   const ownerCode = getOwnerCodeLocal(capsuleId) || '';
+  const cached = !options.skipCache ? getCachedCapsuleLocal(capsuleId) : null;
+
+  if (cached && cached.ok && !options.animateNewBall) {
+    state.capsule = cached;
+    renderCapsule(cached, options);
+  }
 
   try {
     const data = await apiCall('getCapsule', {
@@ -1606,8 +2003,10 @@ async function loadCapsule(capsuleId, options = {}) {
     });
 
     if (!data.ok) {
-      showToast('No encontramos esa cápsula. Verifica el enlace.');
-      showView('viewCreate');
+      if (!cached) {
+        showToast('No encontramos esa cápsula. Verifica el enlace.');
+        showView('viewCreate');
+      }
       return;
     }
 
@@ -1615,10 +2014,25 @@ async function loadCapsule(capsuleId, options = {}) {
       saveOwnerCodeLocal(capsuleId, ownerCode, data.nombre_dueno);
     }
 
+    const changed =
+      !cached ||
+      options.animateNewBall ||
+      cached.total_mensajes !== data.total_mensajes ||
+      cached.tema !== data.tema ||
+      cached.nombre_dueno !== data.nombre_dueno ||
+      cached.desbloqueada !== data.desbloqueada ||
+      cached.es_dueno !== data.es_dueno;
+
+    saveCachedCapsuleLocal(capsuleId, data);
     state.capsule = data;
-    renderCapsule(data, options);
+
+    if (changed) {
+      renderCapsule(data, options);
+    }
   } catch (err) {
-    showToast('Error al cargar la cápsula.');
+    if (!cached) {
+      showToast('Error al cargar la cápsula.');
+    }
   }
 }
 
@@ -1641,6 +2055,7 @@ async function handleLeaveMessage(e) {
       categoria: state.selectedCategory,
       color: encodedColor,
       mensaje: texto,
+      foto: state.selectedPhotoBase64 || '',
     });
 
     if (!res.ok) throw new Error(res.error || 'No se pudo guardar');
@@ -1656,6 +2071,7 @@ async function handleLeaveMessage(e) {
 
     $('formLeaveMessage').reset();
     $('charCount').textContent = '0';
+    clearSelectedPhoto();
     closeModal('modalLeaveMsg');
     showToast('Tu recuerdo quedó sellado en la cápsula.');
     await loadCapsule(state.capsuleId, { animateNewBall: true });
@@ -1755,7 +2171,7 @@ function startCountdown(targetIso, alreadyUnlocked) {
 // ============================================================================
 async function handleShareCapsule() {
   const shareUrl = `${window.location.origin}${window.location.pathname}?c=${state.capsuleId}`;
-  const shareText = 'Déjame una predicción, anécdota o reto en mi Cápsula 2027. Se abre el 1 de enero.';
+  const shareText = 'Déjame un agradecimiento, anécdota o reto en mi Cápsula 2027. Se abre el 1 de enero.';
 
   if (navigator.share) {
     try {
@@ -1811,7 +2227,7 @@ function handleGenerateStoryCard() {
 
   ctx.fillStyle = '#526071';
   ctx.font = '500 40px Plus Jakarta Sans, sans-serif';
-  ctx.fillText('Déjame una predicción, anécdota o reto.', 540, 1260);
+  ctx.fillText('Déjame un agradecimiento, anécdota o reto.', 540, 1260);
   ctx.fillText('Se abre el 1 de enero a medianoche.', 540, 1325);
 
   ctx.strokeStyle = 'rgba(30, 41, 59, 0.16)';
@@ -1821,11 +2237,88 @@ function handleGenerateStoryCard() {
   ctx.font = '600 32px Plus Jakarta Sans, sans-serif';
   ctx.fillText('AGREGA AQUÍ TU STICKER DE ENLACE', 540, 1538);
 
+  const dataUrl = canvas.toDataURL('image/png');
+  const previewImg = $('storyPreviewImg');
+  if (previewImg) {
+    previewImg.src = dataUrl;
+  }
+  openModal('modalStoryCard');
+}
+
+async function handleShareStoryImage() {
+  const canvas = $('storyCanvas');
+  if (!canvas || !state.capsule) return;
+
+  const fileName = `capsula-2027-${state.capsule.nombre_dueno.toLowerCase().replace(/\s+/g, '-')}.png`;
+  try {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    const file = new File([blob], fileName, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        files: [file],
+        title: `Cápsula 2027 de ${state.capsule.nombre_dueno}`,
+      });
+      return;
+    }
+  } catch (_) {}
+
   const link = document.createElement('a');
-  link.download = `capsula-2027-${state.capsule.nombre_dueno.toLowerCase()}.png`;
+  link.download = fileName;
   link.href = canvas.toDataURL('image/png');
   link.click();
-  showToast('Tarjeta 9:16 descargada para tus Stories');
+  showToast('Si no se descargó, toma captura de pantalla aquí');
+}
+
+function clearSelectedPhoto() {
+  state.selectedPhotoBase64 = '';
+  if ($('inputMsgPhoto')) $('inputMsgPhoto').value = '';
+  if ($('photoFileName')) $('photoFileName').textContent = 'Sin foto seleccionada';
+  if ($('btnRemovePhoto')) $('btnRemovePhoto').classList.add('hidden');
+  if ($('photoPreviewWrap')) $('photoPreviewWrap').classList.add('hidden');
+  if ($('photoPreviewImg')) $('photoPreviewImg').src = '';
+}
+
+function handlePhotoSelected(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      const compress = (maxSide, quality) => {
+        let w = img.width;
+        let h = img.height;
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) {
+            h = Math.round((h * maxSide) / w);
+            w = maxSide;
+          } else {
+            w = Math.round((w * maxSide) / h);
+            h = maxSide;
+          }
+        }
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        return c.toDataURL('image/jpeg', quality);
+      };
+
+      let dataUrl = compress(640, 0.7);
+      if (dataUrl.length > 42000) dataUrl = compress(480, 0.58);
+      if (dataUrl.length > 44000) dataUrl = compress(360, 0.5);
+
+      state.selectedPhotoBase64 = dataUrl;
+      if ($('photoFileName')) $('photoFileName').textContent = file.name;
+      if ($('btnRemovePhoto')) $('btnRemovePhoto').classList.remove('hidden');
+      if ($('photoPreviewImg')) $('photoPreviewImg').src = dataUrl;
+      if ($('photoPreviewWrap')) $('photoPreviewWrap').classList.remove('hidden');
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
 }
 
 // ============================================================================
@@ -2000,6 +2493,7 @@ function demoBackend(action, payload) {
               categoria: m.categoria,
               color: m.color,
               mensaje: desbloqueada ? m.mensaje : null,
+              foto: desbloqueada ? (m.foto || '') : '',
             }))
           : [],
     };
@@ -2015,6 +2509,7 @@ function demoBackend(action, payload) {
       categoria: payload.categoria,
       color: payload.color,
       mensaje: payload.mensaje,
+      foto: payload.foto || '',
       token_borrado,
       fecha_creacion: new Date().toISOString(),
     });
