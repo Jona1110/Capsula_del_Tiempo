@@ -352,6 +352,9 @@ const capsule3D = {
   clock: typeof THREE !== 'undefined' ? new THREE.Clock() : null,
   elapsed: 0,
   animFrameId: null,
+  motionEnabled: false,
+  tiltGravity: { x: 0, y: -0.003, z: 0 },
+  lastShakeAt: 0,
 };
 
 const RIBBON_PALETTES = {
@@ -867,6 +870,7 @@ function init3DCapsule() {
   capsule3D.sparkles = sparkles;
   capsule3D.sparklesBasePos = basePos;
   capsule3D.initialized = true;
+  autoEnableMotionIfNoPrompt();
 
   animate3D();
 }
@@ -965,6 +969,119 @@ function shake3DJar() {
     b.vel.z += (Math.random() - 0.5) * 0.16;
     b.pulse = 1.15;
   });
+}
+
+
+// ============================================================================
+// SENSORES DEL CELULAR: INCLINACIÓN (GRAVEDAD) Y AGITADO FÍSICO
+// ============================================================================
+function handleDeviceOrientation(e) {
+  if (!capsule3D.motionEnabled) return;
+  if (e.gamma === null || e.beta === null) return;
+
+  const gammaRad = (Math.max(-85, Math.min(85, e.gamma)) * Math.PI) / 180;
+  const betaRad = (e.beta * Math.PI) / 180;
+
+  // Gravedad en X según inclinación izquierda/derecha, y en Y/Z según inclinación adelante/atrás
+  const strength = 0.0048;
+  capsule3D.tiltGravity.x = Math.sin(gammaRad) * strength;
+  capsule3D.tiltGravity.y = -Math.sin(betaRad) * strength;
+  capsule3D.tiltGravity.z = Math.cos(betaRad) * strength * 0.55;
+
+  // El listón de la tapa también siente la inclinación lateral
+  const rp = capsule3D.ribbonPhysics;
+  rp.vTiltZ += (capsule3D.tiltGravity.x * 1.4 - rp.tiltZ) * 0.05;
+  rp.vTailL += capsule3D.tiltGravity.x * 0.8;
+  rp.vTailR += capsule3D.tiltGravity.x * 0.8;
+}
+
+function handleDeviceMotion(e) {
+  if (!capsule3D.motionEnabled || !capsule3D.initialized) return;
+
+  const acc = e.acceleration && e.acceleration.x !== null ? e.acceleration : e.accelerationIncludingGravity;
+  if (!acc || acc.x === null) return;
+
+  const isPure = e.acceleration && e.acceleration.x !== null;
+  const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+  const threshold = isPure ? 12 : 21;
+
+  const now = Date.now();
+  if (mag > threshold && now - capsule3D.lastShakeAt > 420) {
+    capsule3D.lastShakeAt = now;
+    const power = Math.min(1.8, (mag - threshold) / 12 + 0.75);
+
+    capsule3D.balls.forEach((b) => {
+      if (!b.inPhysics) return;
+      b.vel.x += ((acc.x || 0) * 0.006 + (Math.random() - 0.5) * 0.12) * power;
+      b.vel.y += (0.07 + Math.random() * 0.09) * power;
+      b.vel.z += ((acc.z || 0) * 0.005 + (Math.random() - 0.5) * 0.12) * power;
+      b.pulse = 1.12;
+    });
+
+    const rp = capsule3D.ribbonPhysics;
+    rp.vy += 0.024 * power;
+    rp.vBowSwing += (Math.random() - 0.5) * 0.35 * power;
+    rp.vTailL += (Math.random() - 0.5) * 0.5 * power;
+    rp.vTailR += (Math.random() - 0.5) * 0.5 * power;
+  }
+}
+
+function startMotionListeners() {
+  if (capsule3D.motionEnabled) return;
+  capsule3D.motionEnabled = true;
+  window.addEventListener('deviceorientation', handleDeviceOrientation);
+  window.addEventListener('devicemotion', handleDeviceMotion);
+  updateMotionButtonUI();
+}
+
+function stopMotionListeners() {
+  capsule3D.motionEnabled = false;
+  capsule3D.tiltGravity = { x: 0, y: -0.003, z: 0 };
+  window.removeEventListener('deviceorientation', handleDeviceOrientation);
+  window.removeEventListener('devicemotion', handleDeviceMotion);
+  updateMotionButtonUI();
+}
+
+function updateMotionButtonUI() {
+  const btn = $('btnEnableMotion');
+  if (!btn) return;
+  btn.textContent = capsule3D.motionEnabled ? 'Inclinación: ON' : 'Inclinación: OFF';
+  btn.classList.toggle('active', capsule3D.motionEnabled);
+}
+
+async function toggleDeviceMotion() {
+  if (capsule3D.motionEnabled) {
+    stopMotionListeners();
+    showToast('Sensor de inclinación desactivado');
+    return;
+  }
+
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted') {
+        showToast('Permiso de movimiento denegado en Safari');
+        return;
+      }
+    }
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      await DeviceMotionEvent.requestPermission();
+    }
+    startMotionListeners();
+    showToast('Inclina o agita tu celular para mover las esferas');
+  } catch (err) {
+    showToast('Tu navegador no permite acceso al sensor de movimiento');
+  }
+}
+
+function autoEnableMotionIfNoPrompt() {
+  const needsPrompt =
+    (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') ||
+    (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function');
+
+  if (!needsPrompt && typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
+    startMotionListeners();
+  }
 }
 
 function sync3DObjects(data, theme = 'crema', jarStyle = 'ribbon', options = {}) {
@@ -1153,8 +1270,15 @@ function animate3D() {
 
   const balls = capsule3D.balls;
   const tiltX = capsule3D.capsuleGroup.rotation.x;
-  const gy = -0.003 * Math.cos(tiltX);
-  const gz = 0.003 * Math.sin(tiltX);
+  let gx = 0;
+  let gy = -0.003 * Math.cos(tiltX);
+  let gz = 0.003 * Math.sin(tiltX);
+
+  if (capsule3D.motionEnabled) {
+    gx = capsule3D.tiltGravity.x;
+    gy = capsule3D.tiltGravity.y;
+    gz = capsule3D.tiltGravity.z + 0.002 * Math.sin(tiltX);
+  }
 
   for (let i = 0; i < balls.length; i++) {
     const b = balls[i];
@@ -1172,6 +1296,7 @@ function animate3D() {
 
     const p = b.mesh.position;
 
+    b.vel.x += gx;
     b.vel.y += gy;
     b.vel.z += gz;
 
@@ -1790,6 +1915,13 @@ function bindEvents() {
     $('btnGoSavedCapsule').addEventListener('click', () => {
       const primary = getPrimarySavedCapsule();
       if (primary) navigateToCapsule(primary.id);
+    });
+  }
+
+  if ($('btnEnableMotion')) {
+    $('btnEnableMotion').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleDeviceMotion();
     });
   }
 
