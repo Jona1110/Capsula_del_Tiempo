@@ -31,6 +31,8 @@ const state = {
   selectedPattern: 's', // s: liso, r: franjas, d: lunares, b: degradado, t: estrellas, w: espiral, h: corazón
   selectedExtra: 'n', // n: normal, l: grande, a: con aro, u: luminosa
   selectedPhotoBase64: '',
+  storyJpegFile: null,
+  storyDataUrl: '',
   countdownTimer: null,
   isDemoMode: APPS_SCRIPT_URL === 'PEGA_AQUI_TU_URL' || !APPS_SCRIPT_URL.startsWith('http'),
 };
@@ -1861,8 +1863,30 @@ function bindEvents() {
   if ($('btnRemovePhoto')) {
     $('btnRemovePhoto').addEventListener('click', clearSelectedPhoto);
   }
-  if ($('btnShareStoryImg')) {
-    $('btnShareStoryImg').addEventListener('click', handleShareStoryImage);
+  if ($('btnCopyShareLink')) {
+    $('btnCopyShareLink').addEventListener('click', () => {
+      const shareUrl = `${window.location.origin}${window.location.pathname}?c=${state.capsuleId}`;
+      copyText(shareUrl, 'Enlace copiado al portapapeles');
+    });
+  }
+  if ($('btnNativeShareLink')) {
+    $('btnNativeShareLink').addEventListener('click', handleNativeShareLinkOnly);
+  }
+  if ($('btnShareWhatsAppStatus')) {
+    $('btnShareWhatsAppStatus').addEventListener('click', () => handleShareStoryToApp(true));
+  }
+  if ($('btnShareIgStory')) {
+    $('btnShareIgStory').addEventListener('click', () => handleShareStoryToApp(false));
+  }
+  if ($('btnZoomStoryThumb')) {
+    $('btnZoomStoryThumb').addEventListener('click', () => {
+      if (state.storyDataUrl) {
+        const w = window.open();
+        if (w) {
+          w.document.write(`<img src="${state.storyDataUrl}" style="max-width:100%;display:block;margin:0 auto;" />`);
+        }
+      }
+    });
   }
   if ($('btnCopyStoryCaption')) {
     $('btnCopyStoryCaption').addEventListener('click', () => {
@@ -1885,7 +1909,7 @@ function bindEvents() {
     navigateToCapsule(state.capsuleId);
   });
 
-  $('btnShareCapsule').addEventListener('click', handleShareCapsule);
+  $('btnShareCapsule').addEventListener('click', handleGenerateStoryCard);
   $('btnDownloadStoryCard').addEventListener('click', handleGenerateStoryCard);
 
   $('btnOpenOwnerLogin').addEventListener('click', () => {
@@ -2178,9 +2202,9 @@ function startCountdown(targetIso, alreadyUnlocked) {
 // ============================================================================
 // COMPARTIR & GENERADOR DE TARJETA PARA STORIES (ESTILO PASTEL CLARO)
 // ============================================================================
-async function handleShareCapsule() {
+async function handleNativeShareLinkOnly() {
   const shareUrl = `${window.location.origin}${window.location.pathname}?c=${state.capsuleId}`;
-  const shareText = 'Déjame un agradecimiento, anécdota o reto en mi Cápsula 2027. Se abre el 1 de enero.';
+  const shareText = 'Déjame un recuerdo en mi cápsula, la abro el 1 de enero.';
 
   if (navigator.share) {
     try {
@@ -2188,7 +2212,7 @@ async function handleShareCapsule() {
       return;
     } catch (_) {}
   }
-  copyText(shareUrl, 'Enlace copiado. Pégalo en tus Stories o WhatsApp');
+  copyText(shareUrl, 'Enlace copiado. Pégalo en WhatsApp o tus Stories');
 }
 
 function drawRoundedRectPath(ctx, x, y, w, h, r) {
@@ -2205,8 +2229,7 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function handleGenerateStoryCard() {
-  if (!state.capsule) return;
+function buildStoryCardCanvas() {
   const canvas = $('storyCanvas');
   const ctx = canvas.getContext('2d');
   const { theme } = parseCapsuleTheme(state.capsule.tema);
@@ -2218,7 +2241,6 @@ function handleGenerateStoryCard() {
   };
   const pal = bgPalettes[theme] || bgPalettes.crema;
 
-  // Fondo pastel editorial suave
   const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
   grad.addColorStop(0, pal[0]);
   grad.addColorStop(0.55, pal[1]);
@@ -2226,7 +2248,6 @@ function handleGenerateStoryCard() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1080, 1920);
 
-  // Barra superior editorial: "Cápsula 2027" a la izquierda, "Faltan X días" a la derecha
   const diffDays = Math.max(
     0,
     Math.ceil((new Date(state.capsule.fecha_desbloqueo).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
@@ -2247,7 +2268,6 @@ function handleGenerateStoryCard() {
   ctx.font = '600 34px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(daysText, 984, 173);
 
-  // Título grande editorial en Fraunces itálica
   ctx.textAlign = 'left';
   ctx.fillStyle = '#18202c';
   ctx.font = 'italic 104px Fraunces, Georgia, serif';
@@ -2262,7 +2282,6 @@ function handleGenerateStoryCard() {
   }
   ctx.fillText(ownerName, 96, 450);
 
-  // Base circular sutil debajo del frasco 3D
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(540, 1185, 340, 62, 0, 0, Math.PI * 2);
@@ -2273,7 +2292,6 @@ function handleGenerateStoryCard() {
   ctx.stroke();
   ctx.restore();
 
-  // Captura en vivo del frasco 3D actual
   if (capsule3D.initialized && capsule3D.renderer && capsule3D.scene && capsule3D.camera) {
     capsule3D.renderer.render(capsule3D.scene, capsule3D.camera);
     const jarCanvas = capsule3D.renderer.domElement;
@@ -2283,7 +2301,6 @@ function handleGenerateStoryCard() {
     ctx.drawImage(jarCanvas, (1080 - drawW) / 2, 490, drawW, drawH);
   }
 
-  // Texto inferior sobre los recuerdos sellados
   const count = Number(state.capsule.total_mensajes || 0);
   const countLine =
     count === 0
@@ -2300,7 +2317,6 @@ function handleGenerateStoryCard() {
   ctx.font = 'italic 58px Fraunces, Georgia, serif';
   ctx.fillText('Se abre el 1 de enero.', 96, 1420);
 
-  // Etiqueta + píldora punteada con el enlace corto
   ctx.fillStyle = '#475569';
   ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('Déjame uno aquí:', 96, 1525);
@@ -2326,40 +2342,72 @@ function handleGenerateStoryCard() {
   ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(shortLink, 142, 1615);
 
-  const dataUrl = canvas.toDataURL('image/png');
+  return { canvas, shortLink };
+}
+
+function handleGenerateStoryCard() {
+  if (!state.capsule) return;
+  const { canvas, shortLink } = buildStoryCardCanvas();
+
+  if ($('shareShortUrlText')) {
+    $('shareShortUrlText').textContent = shortLink;
+  }
+
+  // Exportar en JPEG (~250 KB) igual que Abeto para que el Share Sheet de iOS/Android sea instantáneo
+  const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+  state.storyDataUrl = jpegDataUrl;
+
   const previewImg = $('storyPreviewImg');
   if (previewImg) {
-    previewImg.src = dataUrl;
+    previewImg.src = jpegDataUrl;
   }
+
+  // Pre-generar el File en memoria para que navigator.share sea 100% síncrono al tocar el botón
+  state.storyJpegFile = null;
+  canvas.toBlob(
+    (blob) => {
+      if (blob) {
+        state.storyJpegFile = new File([blob], 'capsula-historia.jpg', { type: 'image/jpeg' });
+      }
+    },
+    'image/jpeg',
+    0.9
+  );
+
   openModal('modalStoryCard');
 }
 
-async function handleShareStoryImage() {
-  const canvas = $('storyCanvas');
-  if (!canvas || !state.capsule) return;
+async function handleShareStoryToApp(includeCaptionForWhatsApp) {
+  if (!state.capsule) return;
+
+  if (!state.storyJpegFile) {
+    const canvas = $('storyCanvas');
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+    if (blob) {
+      state.storyJpegFile = new File([blob], 'capsula-historia.jpg', { type: 'image/jpeg' });
+    }
+  }
 
   const shareUrl = `${window.location.origin}${window.location.pathname}?c=${state.capsuleId}`;
   const captionText = `Déjame un recuerdo en mi cápsula, la abro el 1 de enero. ${shareUrl}`;
-  const fileName = `capsula-2027-${state.capsule.nombre_dueno.toLowerCase().replace(/\s+/g, '-')}.png`;
 
-  try {
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    const file = new File([blob], fileName, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({
-        files: [file],
-        title: `La cápsula de ${state.capsule.nombre_dueno}`,
-        text: captionText,
-      });
+  if (state.storyJpegFile && navigator.share && (!navigator.canShare || navigator.canShare({ files: [state.storyJpegFile] }))) {
+    try {
+      const shareData = includeCaptionForWhatsApp
+        ? { files: [state.storyJpegFile], text: captionText }
+        : { files: [state.storyJpegFile] };
+      await navigator.share(shareData);
       return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
     }
-  } catch (_) {}
+  }
 
   const link = document.createElement('a');
-  link.download = fileName;
-  link.href = canvas.toDataURL('image/png');
+  link.download = 'capsula-historia.jpg';
+  link.href = state.storyDataUrl || $('storyCanvas').toDataURL('image/jpeg', 0.9);
   link.click();
-  showToast('Si no se descargó, toma captura y copia el texto con enlace');
+  showToast('Imagen lista. Si estás en PC, descárgala o tómale captura');
 }
 
 function clearSelectedPhoto() {
