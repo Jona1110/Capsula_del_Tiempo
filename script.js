@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * CÁPSULA 2027 — LÓGICA PRINCIPAL + FRASCO ULTRA TRANSPARENTE + LISTÓN 3D
+ * CÁPSULA 2027 — LÓGICA PRINCIPAL + FRASCO ULTRA TRANSPARENTE + LISTÓN 3D CON FÍSICAS
  * ============================================================================
  */
 
@@ -111,7 +111,6 @@ function createBallPatternCanvas(hex, pattern) {
   }
 
   if (pattern === 'r') {
-    // Franjas anchas y nítidas
     ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
     for (let x = -128; x < 384; x += 42) {
       ctx.beginPath();
@@ -123,7 +122,6 @@ function createBallPatternCanvas(hex, pattern) {
       ctx.fill();
     }
   } else if (pattern === 'd') {
-    // Lunares grandes bien visibles
     ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     for (let y = 20; y < 128; y += 38) {
       const offset = (Math.floor(y / 38) % 2) * 20;
@@ -134,7 +132,6 @@ function createBallPatternCanvas(hex, pattern) {
       }
     }
   } else if (pattern === 't') {
-    // Estrellas grandes con alto contraste
     ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
     const coords = [
       [34, 34, 13], [98, 28, 10], [164, 40, 14], [224, 30, 11],
@@ -142,7 +139,6 @@ function createBallPatternCanvas(hex, pattern) {
     ];
     coords.forEach(([x, y, r]) => drawStarShape(ctx, x, y, 5, r, r * 0.44));
   } else if (pattern === 'w') {
-    // Espiral bicolor llamativa
     ctx.fillStyle = darkTone;
     for (let x = -64; x < 320; x += 48) {
       ctx.beginPath();
@@ -154,7 +150,6 @@ function createBallPatternCanvas(hex, pattern) {
       ctx.fill();
     }
   } else if (pattern === 'h') {
-    // Corazones nítidos
     ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
     const hearts = [
       [42, 44, 18], [128, 44, 18], [214, 44, 18],
@@ -218,7 +213,6 @@ function updateSpherePreview() {
   const cy = h / 2;
   const r = state.selectedExtra === 'l' ? 40 : 35;
 
-  // Halo luminoso si es Luminosa
   if (state.selectedExtra === 'u') {
     const glow = ctx.createRadialGradient(cx, cy, r * 0.7, cx, cy, r + 10);
     glow.addColorStop(0, state.selectedColor);
@@ -267,7 +261,6 @@ function updateSpherePreview() {
   }
   ctx.restore();
 
-  // Aro dorado si es Con aro
   if (state.selectedExtra === 'a') {
     ctx.save();
     ctx.translate(cx, cy);
@@ -287,7 +280,7 @@ function updateSpherePreview() {
 }
 
 // ============================================================================
-// MOTOR 3D DE LA CÁPSULA (Frasco ultra transparente + Listón con nombre)
+// MOTOR 3D DE LA CÁPSULA (Frasco ultra transparente + Listón central con físicas)
 // ============================================================================
 const capsule3D = {
   initialized: false,
@@ -299,6 +292,8 @@ const capsule3D = {
   ribbonGroup: null,
   ribbonBandMesh: null,
   ribbonBowGroup: null,
+  ribbonTailL: null,
+  ribbonTailR: null,
   sealMesh: null,
   capButton: null,
   topMesh: null,
@@ -311,6 +306,25 @@ const capsule3D = {
   jarInnerRadius: 1.07,
   jarFloorY: -1.06,
   jarCeilingY: 0.94,
+  ribbonBaseY: -0.14,
+
+  // Físicas del listón (banda elástica + moño + colitas colgantes)
+  ribbonPhysics: {
+    y: -0.14,
+    vy: 0,
+    rotY: 0,
+    vRotY: 0,
+    tiltX: 0,
+    vTiltX: 0,
+    tiltZ: 0,
+    vTiltZ: 0,
+    bowSwing: 0,
+    vBowSwing: 0,
+    tailAngleL: 0,
+    vTailL: 0,
+    tailAngleR: 0,
+    vTailR: 0,
+  },
 
   dropAnim: {
     active: false,
@@ -350,38 +364,91 @@ function createSparkleTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-function createNameRibbonTexture(ownerName, theme) {
+function createNameRibbonTexture(ownerName, theme, renderer) {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 128;
-  const ctx = canvas2d = c.getContext('2d');
+  c.width = 2048;
+  c.height = 256;
+  const ctx = c.getContext('2d');
 
   const palettes = {
-    crema: { bg: '#a7f3d0', text: '#064e3b', border: '#6ee7b7' },
-    lavanda: { bg: '#ddd6fe', text: '#3b0764', border: '#c4b5fd' },
-    durazno: { bg: '#fecdd3', text: '#881337', border: '#fda4af' },
+    crema: {
+      bg: '#ecfdf5',
+      band: '#d1fae5',
+      border: '#34d399',
+      text: '#064e3b',
+      shadow: 'rgba(255, 255, 255, 0.9)',
+    },
+    lavanda: {
+      bg: '#f5f3ff',
+      band: '#ede9fe',
+      border: '#8b5cf6',
+      text: '#3b0764',
+      shadow: 'rgba(255, 255, 255, 0.9)',
+    },
+    durazno: {
+      bg: '#fff1f2',
+      band: '#ffe4e6',
+      border: '#fb7185',
+      text: '#881337',
+      shadow: 'rgba(255, 255, 255, 0.9)',
+    },
   };
   const pal = palettes[theme] || palettes.crema;
 
-  ctx.fillStyle = pal.bg;
-  ctx.fillRect(0, 0, 1024, 128);
+  // Fondo satinado claro con franja central limpia para máxima legibilidad
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, 256);
+  bgGrad.addColorStop(0, pal.band);
+  bgGrad.addColorStop(0.5, pal.bg);
+  bgGrad.addColorStop(1, pal.band);
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 2048, 256);
 
+  // Bordes superior e inferior nítidos
   ctx.fillStyle = pal.border;
-  ctx.fillRect(0, 0, 1024, 10);
-  ctx.fillRect(0, 118, 1024, 10);
+  ctx.fillRect(0, 0, 2048, 18);
+  ctx.fillRect(0, 238, 2048, 18);
 
-  const label = `${String(ownerName || 'Cápsula').toUpperCase()}  •  2027`;
-  ctx.fillStyle = pal.text;
-  ctx.font = 'bold 46px Outfit, sans-serif';
+  // Líneas finas doradas interiores
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(0, 24, 2048, 5);
+  ctx.fillRect(0, 227, 2048, 5);
+
+  const rawName = String(ownerName || 'Cápsula').trim();
+  const label = `${rawName.toUpperCase()}  •  2027`;
+
+  // Ajuste automático de tamaño para que nombres cortos o largos se lean con nitidez
+  let fontSize = 86;
+  ctx.font = `800 ${fontSize}px Outfit, sans-serif`;
+  while (ctx.measureText(label).width > 880 && fontSize > 44) {
+    fontSize -= 4;
+    ctx.font = `800 ${fontSize}px Outfit, sans-serif`;
+  }
+
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Repetimos el nombre 2 veces alrededor del listón para que siempre sea legible al girar
-  ctx.fillText(label, 256, 66);
-  ctx.fillText(label, 768, 66);
+  // Repetido 2 veces alrededor del cilindro para que siempre sea visible al frente
+  [512, 1536].forEach((x) => {
+    ctx.save();
+    ctx.shadowColor = pal.shadow;
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.strokeText(label, x, 130);
+    ctx.fillStyle = pal.text;
+    ctx.fillText(label, x, 130);
+    ctx.restore();
+  });
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  if (renderer && renderer.capabilities) {
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  }
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -436,7 +503,6 @@ function init3DCapsule() {
   const capsuleGroup = new THREE.Group();
   scene.add(capsuleGroup);
 
-  // 1) Silueta estilizada del frasco ULTRA TRANSPARENTE
   const jarPoints = [
     new THREE.Vector2(0.01, -1.24),
     new THREE.Vector2(1.06, -1.24),
@@ -450,7 +516,7 @@ function init3DCapsule() {
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0xe0f2fe,
     transparent: true,
-    opacity: 0.07, // Ultra transparente para ver con total nitidez cada pelotita
+    opacity: 0.07,
     roughness: 0.02,
     metalness: 0.0,
     clearcoat: 1.0,
@@ -463,7 +529,6 @@ function init3DCapsule() {
   glassBody.renderOrder = 2;
   capsuleGroup.add(glassBody);
 
-  // Aros sutiles en azulito clarito para definir el contorno del vidrio
   const edgeRingMat = new THREE.MeshStandardMaterial({
     color: 0x93c5fd,
     transparent: true,
@@ -495,39 +560,59 @@ function init3DCapsule() {
   baseMesh.position.y = -1.21;
   capsuleGroup.add(baseMesh);
 
-  // 2) Listón personalizado alrededor del cuello (no tapa las pelotitas de adentro)
+  // Listón a la mitad del frasco (cuerpo principal, radio 1.215) con físicas
   const ribbonGroup = new THREE.Group();
+  ribbonGroup.position.y = capsule3D.ribbonBaseY;
   capsuleGroup.add(ribbonGroup);
 
-  const ribbonGeo = new THREE.CylinderGeometry(1.06, 1.11, 0.22, 48, 1, true);
+  const ribbonGeo = new THREE.CylinderGeometry(1.215, 1.215, 0.30, 64, 1, true);
+  // Orientar UV para que el texto aparezca al frente del frasco desde el inicio
+  ribbonGeo.rotateY(-Math.PI / 2);
+
   const ribbonMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.45,
-    metalness: 0.05,
+    roughness: 0.65,
+    metalness: 0.02,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.14,
     side: THREE.DoubleSide,
   });
   const ribbonBandMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
-  ribbonBandMesh.position.y = 1.01;
+  ribbonBandMesh.renderOrder = 3;
   ribbonGroup.add(ribbonBandMesh);
 
-  // Moño 3D decorativo al frente-derecha del listón
+  // Moño lateral con físicas y dos colitas colgantes independientes
   const ribbonBowGroup = new THREE.Group();
-  ribbonBowGroup.position.set(0.75, 1.01, 0.78);
-  ribbonBowGroup.rotation.y = Math.PI / 4;
-  const bowMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.35, metalness: 0.2 });
+  ribbonBowGroup.position.set(1.22, 0, 0);
+  ribbonBowGroup.rotation.y = Math.PI / 2;
 
-  const loopGeo = new THREE.TorusGeometry(0.11, 0.032, 12, 24);
+  const bowMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.35, metalness: 0.18 });
+  const loopGeo = new THREE.TorusGeometry(0.115, 0.034, 12, 24);
   const loopL = new THREE.Mesh(loopGeo, bowMat);
-  loopL.position.set(-0.1, 0.02, 0);
-  loopL.rotation.z = 0.4;
+  loopL.position.set(-0.11, 0.03, 0);
+  loopL.rotation.z = 0.42;
+
   const loopR = new THREE.Mesh(loopGeo, bowMat);
-  loopR.position.set(0.1, 0.02, 0);
-  loopR.rotation.z = -0.4;
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 16), bowMat);
-  ribbonBowGroup.add(loopL, loopR, knot);
+  loopR.position.set(0.11, 0.03, 0);
+  loopR.rotation.z = -0.42;
+
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 16), bowMat);
+
+  // Colitas del listón con pivote arriba para que oscilen como péndulos
+  const tailGeo = new THREE.BoxGeometry(0.065, 0.32, 0.016);
+  tailGeo.translate(0, -0.16, 0);
+
+  const ribbonTailL = new THREE.Mesh(tailGeo, bowMat);
+  ribbonTailL.position.set(-0.045, -0.02, 0.01);
+  ribbonTailL.rotation.z = -0.22;
+
+  const ribbonTailR = new THREE.Mesh(tailGeo, bowMat);
+  ribbonTailR.position.set(0.045, -0.02, 0.01);
+  ribbonTailR.rotation.z = 0.22;
+
+  ribbonBowGroup.add(loopL, loopR, knot, ribbonTailL, ribbonTailR);
   ribbonGroup.add(ribbonBowGroup);
 
-  // 3) Grupo animado de la Tapa
   const lidGroup = new THREE.Group();
   capsuleGroup.add(lidGroup);
 
@@ -551,7 +636,6 @@ function init3DCapsule() {
   capButton.position.y = 1.44;
   lidGroup.add(capButton);
 
-  // 4) Destellos flotantes alrededor del frasco
   const sparkleCount = 26;
   const sparkleGeo = new THREE.BufferGeometry();
   const positions = new Float32Array(sparkleCount * 3);
@@ -660,6 +744,14 @@ function init3DCapsule() {
       capsuleGroup.rotation.y += capsule3D.rotVelocity.y;
       capsuleGroup.rotation.x = Math.max(-0.55, Math.min(0.55, capsuleGroup.rotation.x + capsule3D.rotVelocity.x));
 
+      // Transferir inercia al listón y colitas al girar el frasco
+      const rp = capsule3D.ribbonPhysics;
+      rp.vRotY -= capsule3D.rotVelocity.y * 0.45;
+      rp.vTiltX -= capsule3D.rotVelocity.x * 0.35;
+      rp.vBowSwing -= capsule3D.rotVelocity.y * 1.1;
+      rp.vTailL -= capsule3D.rotVelocity.y * 1.6;
+      rp.vTailR -= capsule3D.rotVelocity.y * 1.4;
+
       capsule3D.balls.forEach((b) => {
         const p = b.mesh.position;
         b.vel.x += capsule3D.rotVelocity.y * p.z * 0.14;
@@ -705,6 +797,8 @@ function init3DCapsule() {
   capsule3D.ribbonGroup = ribbonGroup;
   capsule3D.ribbonBandMesh = ribbonBandMesh;
   capsule3D.ribbonBowGroup = ribbonBowGroup;
+  capsule3D.ribbonTailL = ribbonTailL;
+  capsule3D.ribbonTailR = ribbonTailR;
   capsule3D.sealMesh = sealMesh;
   capsule3D.capButton = capButton;
   capsule3D.topMesh = topMesh;
@@ -748,7 +842,6 @@ function createBallObject(item, serverMsg, data, position, inPhysics = true) {
   mesh.rotation.y = Math.random() * Math.PI * 2;
   mesh.renderOrder = 1;
 
-  // Aro dorado estilo planeta si eligió "Con aro"
   if (style.extra === 'a') {
     const ringGeo = new THREE.TorusGeometry(R + 0.055, 0.016, 12, 36);
     const ringMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.65 });
@@ -792,7 +885,19 @@ function triggerNewBallDropAnimation(item, serverMsg, data) {
 
 function shake3DJar() {
   if (!capsule3D.initialized) return;
-  capsule3D.rotVelocity.y += (Math.random() > 0.5 ? 1 : -1) * 0.14;
+  const dir = Math.random() > 0.5 ? 1 : -1;
+  capsule3D.rotVelocity.y += dir * 0.14;
+
+  // Impulso físico también al listón y a sus colitas
+  const rp = capsule3D.ribbonPhysics;
+  rp.vy += 0.045;
+  rp.vRotY -= dir * 0.18;
+  rp.vTiltZ += (Math.random() - 0.5) * 0.08;
+  rp.vTiltX += (Math.random() - 0.5) * 0.08;
+  rp.vBowSwing -= dir * 0.35;
+  rp.vTailL += (Math.random() - 0.5) * 0.45;
+  rp.vTailR += (Math.random() - 0.5) * 0.45;
+
   capsule3D.balls.forEach((b) => {
     if (!b.inPhysics) return;
     b.vel.x += (Math.random() - 0.5) * 0.16;
@@ -811,12 +916,11 @@ function sync3DObjects(data, theme = 'crema', jarStyle = 'ribbon', options = {})
     capsule3D.topMesh.material.color.setHex(lidColors[theme] || 0xa7f3d0);
   }
 
-  // Personalización del frasco (Listón con nombre / Sello dorado / Minimalista)
   if (capsule3D.ribbonGroup && capsule3D.ribbonBandMesh) {
     const showRibbon = jarStyle === 'ribbon';
     capsule3D.ribbonGroup.visible = showRibbon;
     if (showRibbon) {
-      capsule3D.ribbonBandMesh.material.map = createNameRibbonTexture(data.nombre_dueno, theme);
+      capsule3D.ribbonBandMesh.material.map = createNameRibbonTexture(data.nombre_dueno, theme, capsule3D.renderer);
       capsule3D.ribbonBandMesh.material.needsUpdate = true;
     }
   }
@@ -859,7 +963,6 @@ function animate3D() {
   capsule3D.elapsed += dt;
   const t = capsule3D.elapsed;
 
-  // Secuencia de apertura de tapa y entrada de la nueva bolita
   const da = capsule3D.dropAnim;
   if (da.active && capsule3D.lidGroup && da.ballObj) {
     da.timer += dt;
@@ -891,6 +994,10 @@ function animate3D() {
         da.active = false;
         da.phase = 'idle';
         da.jarDip = -0.055;
+        // Rebote del listón cuando cae la tapa
+        capsule3D.ribbonPhysics.vy -= 0.032;
+        capsule3D.ribbonPhysics.vTailL -= 0.14;
+        capsule3D.ribbonPhysics.vTailR += 0.14;
       }
     }
   }
@@ -924,6 +1031,58 @@ function animate3D() {
     capsule3D.rotVelocity.x *= 0.9;
     capsule3D.rotVelocity.y *= 0.92;
     capsule3D.capsuleGroup.rotation.x *= 0.94;
+  }
+
+  // Físicas del listón central, moño y colitas colgantes
+  if (capsule3D.ribbonGroup && capsule3D.ribbonGroup.visible) {
+    const rp = capsule3D.ribbonPhysics;
+    const targetY = capsule3D.ribbonBaseY - Math.cos(t * 1.6) * 0.012;
+
+    rp.vy += (targetY - rp.y) * 0.16;
+    rp.vy *= 0.84;
+    rp.y += rp.vy;
+
+    rp.vRotY += -rp.rotY * 0.11;
+    rp.vRotY *= 0.86;
+    rp.rotY += rp.vRotY;
+
+    rp.vTiltX += -rp.tiltX * 0.14;
+    rp.vTiltX *= 0.84;
+    rp.tiltX = Math.max(-0.14, Math.min(0.14, rp.tiltX + rp.vTiltX));
+
+    rp.vTiltZ += -rp.tiltZ * 0.14;
+    rp.vTiltZ *= 0.84;
+    rp.tiltZ = Math.max(-0.14, Math.min(0.14, rp.tiltZ + rp.vTiltZ));
+
+    capsule3D.ribbonGroup.position.y = rp.y;
+    capsule3D.ribbonGroup.rotation.y = rp.rotY;
+    capsule3D.ribbonGroup.rotation.x = rp.tiltX;
+    capsule3D.ribbonGroup.rotation.z = rp.tiltZ;
+
+    if (capsule3D.ribbonBowGroup) {
+      rp.vBowSwing += -rp.bowSwing * 0.12;
+      rp.vBowSwing *= 0.88;
+      rp.bowSwing += rp.vBowSwing;
+      capsule3D.ribbonBowGroup.rotation.z = rp.bowSwing * 0.45;
+    }
+
+    if (capsule3D.ribbonTailL && capsule3D.ribbonTailR) {
+      const restL = -0.22 + Math.sin(t * 2.1) * 0.03;
+      const restR = 0.22 - Math.sin(t * 2.1 + 0.5) * 0.03;
+
+      rp.vTailL += (restL - rp.tailAngleL) * 0.12;
+      rp.vTailL *= 0.88;
+      rp.tailAngleL += rp.vTailL;
+
+      rp.vTailR += (restR - rp.tailAngleR) * 0.12;
+      rp.vTailR *= 0.88;
+      rp.tailAngleR += rp.vTailR;
+
+      capsule3D.ribbonTailL.rotation.z = rp.tailAngleL;
+      capsule3D.ribbonTailR.rotation.z = rp.tailAngleR;
+      capsule3D.ribbonTailL.rotation.x = Math.max(-0.45, Math.min(0.45, -rp.vy * 5 + rp.tiltX * 1.4));
+      capsule3D.ribbonTailR.rotation.x = Math.max(-0.45, Math.min(0.45, -rp.vy * 4.5 + rp.tiltX * 1.2));
+    }
   }
 
   const balls = capsule3D.balls;
@@ -986,7 +1145,6 @@ function animate3D() {
     }
   }
 
-  // Colisiones independientes entre pelotitas de distintos tamaños (3 pasadas)
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < balls.length; i++) {
       for (let j = i + 1; j < balls.length; j++) {
@@ -1097,7 +1255,7 @@ function openInspectBallModal(meta) {
 }
 
 // ============================================================================
-// INICIALIZACIÓN
+// INICIALIZACIÓN & GESTIÓN DE CÁPSULAS GUARDADAS EN LOCALSTORAGE
 // ============================================================================
 document.addEventListener('DOMContentLoaded', () => {
   if (state.isDemoMode) {
@@ -1107,6 +1265,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDonationSection();
   bindEvents();
   updateSpherePreview();
+  refreshSavedCapsulesUI();
   routeFromUrl();
 });
 
@@ -1136,6 +1295,7 @@ function routeFromUrl() {
   } else {
     applyTheme('crema');
     showView('viewCreate');
+    refreshSavedCapsulesUI();
   }
 }
 
@@ -1195,6 +1355,13 @@ function bindEvents() {
     updateSpherePreview();
     openModal('modalLeaveMsg');
   });
+
+  if ($('btnGoSavedCapsule')) {
+    $('btnGoSavedCapsule').addEventListener('click', () => {
+      const primary = getPrimarySavedCapsule();
+      if (primary) navigateToCapsule(primary.id);
+    });
+  }
 
   if ($('btnShakeJar')) {
     $('btnShakeJar').addEventListener('click', (e) => {
@@ -1268,16 +1435,19 @@ function bindEvents() {
 
   $('btnGoToCreatedCapsule').addEventListener('click', () => {
     closeModal('modalCreatedSuccess');
-    const url = `${window.location.pathname}?c=${state.capsuleId}`;
-    window.history.pushState({}, '', url);
-    showView('viewCapsule');
-    loadCapsule(state.capsuleId);
+    navigateToCapsule(state.capsuleId);
   });
 
   $('btnShareCapsule').addEventListener('click', handleShareCapsule);
   $('btnDownloadStoryCard').addEventListener('click', handleGenerateStoryCard);
 
   $('btnOpenOwnerLogin').addEventListener('click', () => {
+    const primary = getPrimarySavedCapsule();
+    if (primary && state.capsuleId !== primary.id) {
+      navigateToCapsule(primary.id);
+      return;
+    }
+    refreshSavedCapsulesUI();
     if (state.capsuleId) {
       $('inputLoginCapsuleId').value = state.capsuleId;
     }
@@ -1301,6 +1471,13 @@ function bindEvents() {
       if (e.target === backdrop) closeModal(backdrop.id);
     });
   });
+}
+
+function navigateToCapsule(capsuleId) {
+  state.capsuleId = capsuleId;
+  window.history.pushState({}, '', `?c=${capsuleId}`);
+  showView('viewCapsule');
+  loadCapsule(capsuleId);
 }
 
 // ============================================================================
@@ -1344,7 +1521,7 @@ async function handleCreateCapsule(e) {
 
     if (!data.ok) throw new Error(data.error || 'No se pudo crear la cápsula');
 
-    saveOwnerCodeLocal(data.id_capsula, data.codigo_dueno);
+    saveOwnerCodeLocal(data.id_capsula, data.codigo_dueno, nombre);
     state.capsuleId = data.id_capsula;
 
     $('createdSecretCode').textContent = data.codigo_dueno;
@@ -1370,6 +1547,10 @@ async function loadCapsule(capsuleId, options = {}) {
       showToast('No encontramos esa cápsula. Verifica el enlace.');
       showView('viewCreate');
       return;
+    }
+
+    if (data.es_dueno && ownerCode) {
+      saveOwnerCodeLocal(capsuleId, ownerCode, data.nombre_dueno);
     }
 
     state.capsule = data;
@@ -1450,10 +1631,7 @@ function handleOwnerLogin(e) {
 
   saveOwnerCodeLocal(id, code);
   closeModal('modalOwnerLogin');
-  state.capsuleId = id;
-  window.history.pushState({}, '', `?c=${id}`);
-  showView('viewCapsule');
-  loadCapsule(id);
+  navigateToCapsule(id);
 }
 
 // ============================================================================
@@ -1589,7 +1767,7 @@ function handleGenerateStoryCard() {
 }
 
 // ============================================================================
-// UTILIDADES & ALMACENAMIENTO LOCAL
+// UTILIDADES & ALMACENAMIENTO LOCAL DE DUEÑOS
 // ============================================================================
 function openModal(id) { $(id).classList.add('open'); }
 function closeModal(id) { $(id).classList.remove('open'); }
@@ -1606,15 +1784,95 @@ function copyText(text, successMsg) {
   navigator.clipboard.writeText(text).then(() => showToast(successMsg));
 }
 
-function saveOwnerCodeLocal(id, code) {
+function saveOwnerCodeLocal(id, code, nombre = '') {
   const map = JSON.parse(localStorage.getItem('c2027_owners') || '{}');
   map[id] = code;
   localStorage.setItem('c2027_owners', JSON.stringify(map));
+
+  const metaList = JSON.parse(localStorage.getItem('c2027_owner_meta') || '[]').filter((item) => item.id !== id);
+  metaList.unshift({ id, code, nombre: nombre || `Cápsula ${id}` });
+  localStorage.setItem('c2027_owner_meta', JSON.stringify(metaList.slice(0, 6)));
+  refreshSavedCapsulesUI();
 }
 
 function getOwnerCodeLocal(id) {
   const map = JSON.parse(localStorage.getItem('c2027_owners') || '{}');
   return map[id] || '';
+}
+
+function getSavedCapsulesList() {
+  const metaList = JSON.parse(localStorage.getItem('c2027_owner_meta') || '[]');
+  if (metaList.length > 0) return metaList;
+
+  const map = JSON.parse(localStorage.getItem('c2027_owners') || '{}');
+  return Object.keys(map).map((id) => ({ id, code: map[id], nombre: `Cápsula ${id}` }));
+}
+
+function getPrimarySavedCapsule() {
+  const list = getSavedCapsulesList();
+  return list.length > 0 ? list[0] : null;
+}
+
+function removeSavedCapsuleLocal(id) {
+  const map = JSON.parse(localStorage.getItem('c2027_owners') || '{}');
+  delete map[id];
+  localStorage.setItem('c2027_owners', JSON.stringify(map));
+
+  const metaList = JSON.parse(localStorage.getItem('c2027_owner_meta') || '[]').filter((item) => item.id !== id);
+  localStorage.setItem('c2027_owner_meta', JSON.stringify(metaList));
+  refreshSavedCapsulesUI();
+}
+
+function refreshSavedCapsulesUI() {
+  const list = getSavedCapsulesList();
+  const banner = $('savedCapsuleBanner');
+  if (banner) {
+    if (list.length > 0) {
+      $('savedBannerTitle').textContent = list[0].nombre.startsWith('Cápsula')
+        ? list[0].nombre
+        : `Cápsula de ${list[0].nombre}`;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+
+  const section = $('savedCapsulesSection');
+  const container = $('savedCapsulesList');
+  if (!section || !container) return;
+
+  if (list.length === 0) {
+    section.classList.add('hidden');
+    container.innerHTML = '';
+    return;
+  }
+
+  section.classList.remove('hidden');
+  container.innerHTML = '';
+  list.forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'saved-capsule-item';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'saved-capsule-open';
+    const title = item.nombre.startsWith('Cápsula') ? item.nombre : `Cápsula de ${item.nombre}`;
+    openBtn.innerHTML = `<strong>${title}</strong><span>ID: ${item.id} • Código: ${item.code}</span>`;
+    openBtn.addEventListener('click', () => {
+      closeModal('modalOwnerLogin');
+      navigateToCapsule(item.id);
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn-remove-saved';
+    delBtn.title = 'Quitar de este dispositivo';
+    delBtn.textContent = '✕';
+    delBtn.addEventListener('click', () => removeSavedCapsuleLocal(item.id));
+
+    row.append(openBtn, delBtn);
+    container.appendChild(row);
+  });
 }
 
 function saveSentMessageToken(capsuleId, idMensaje, token, autor, categoria, color) {
