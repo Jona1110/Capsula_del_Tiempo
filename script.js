@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * CÁPSULA 2027 — LÓGICA PRINCIPAL + FRASCO CRISTALINO + ESFERAS PERSONALIZADAS
+ * CÁPSULA 2027 — LÓGICA PRINCIPAL + FRASCO ULTRA TRANSPARENTE + LISTÓN 3D
  * ============================================================================
  */
 
@@ -24,21 +24,24 @@ const state = {
   capsuleId: null,
   capsule: null,
   selectedTheme: 'crema',
+  selectedJarStyle: 'ribbon', // ribbon | seal | minimal
   selectedCategory: 'Predicción',
   selectedColor: '#fda4af',
   selectedFinish: 'g', // g: brillante, p: perlado, m: mate, x: metálico
-  selectedPattern: 's', // s: liso, r: franjas, d: lunares, b: degradado, t: estrellas
+  selectedPattern: 's', // s: liso, r: franjas, d: lunares, b: degradado, t: estrellas, w: espiral, h: corazón
+  selectedExtra: 'n', // n: normal, l: grande, a: con aro, u: luminosa
   countdownTimer: null,
   isDemoMode: APPS_SCRIPT_URL === 'PEGA_AQUI_TU_URL' || !APPS_SCRIPT_URL.startsWith('http'),
 };
 
 const FINISH_LABELS = { g: 'Brillante', p: 'Perlado', m: 'Mate', x: 'Metálico' };
-const PATTERN_LABELS = { s: 'Liso', r: 'Franjas', d: 'Lunares', b: 'Degradado', t: 'Estrellas' };
+const PATTERN_LABELS = { s: 'Liso', r: 'Franjas', d: 'Lunares', b: 'Degradado', t: 'Estrellas', w: 'Espiral', h: 'Corazón' };
+const EXTRA_LABELS = { n: 'Normal', l: 'Grande', a: 'Con aro', u: 'Luminosa' };
 
 const $ = (id) => document.getElementById(id);
 
 // ============================================================================
-// UTILIDADES DE PERSONALIZACIÓN DE ESFERAS (Texturas Procedurales + Vista Previa)
+// UTILIDADES DE PERSONALIZACIÓN DE ESFERAS (Alto contraste + Vista Previa)
 // ============================================================================
 function parseBallStyle(rawColor) {
   const parts = String(rawColor || '#fda4af').split('|');
@@ -47,11 +50,12 @@ function parseBallStyle(rawColor) {
     color: hex,
     finish: parts[1] || 'g',
     pattern: parts[2] || 's',
+    extra: parts[3] || 'n',
   };
 }
 
 function encodeBallStyle() {
-  return `${state.selectedColor}|${state.selectedFinish}|${state.selectedPattern}`;
+  return `${state.selectedColor}|${state.selectedFinish}|${state.selectedPattern}|${state.selectedExtra}`;
 }
 
 function adjustHexBrightness(hex, factor) {
@@ -77,17 +81,28 @@ function drawStarShape(ctx, cx, cy, spikes, outerR, innerR) {
   ctx.fill();
 }
 
+function drawHeartShape(ctx, cx, cy, size) {
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + size * 0.35);
+  ctx.bezierCurveTo(cx - size, cy - size * 0.35, cx - size * 0.55, cy - size * 1.05, cx, cy - size * 0.45);
+  ctx.bezierCurveTo(cx + size * 0.55, cy - size * 1.05, cx + size, cy - size * 0.35, cx, cy + size * 0.35);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function createBallPatternCanvas(hex, pattern) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
 
+  const darkTone = adjustHexBrightness(hex, 0.58);
+
   if (pattern === 'b') {
     const grad = ctx.createLinearGradient(0, 0, 0, 128);
     grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.35, hex);
-    grad.addColorStop(1, adjustHexBrightness(hex, 0.72));
+    grad.addColorStop(0.45, hex);
+    grad.addColorStop(1, darkTone);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 128);
   } else {
@@ -96,33 +111,56 @@ function createBallPatternCanvas(hex, pattern) {
   }
 
   if (pattern === 'r') {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-    for (let x = -128; x < 384; x += 32) {
+    // Franjas anchas y nítidas
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+    for (let x = -128; x < 384; x += 42) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
-      ctx.lineTo(x + 14, 0);
-      ctx.lineTo(x + 142, 128);
+      ctx.lineTo(x + 18, 0);
+      ctx.lineTo(x + 146, 128);
       ctx.lineTo(x + 128, 128);
       ctx.closePath();
       ctx.fill();
     }
   } else if (pattern === 'd') {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
-    for (let y = 16; y < 128; y += 32) {
-      const offset = (Math.floor(y / 32) % 2) * 16;
-      for (let x = 16 + offset; x < 256; x += 32) {
+    // Lunares grandes bien visibles
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    for (let y = 20; y < 128; y += 38) {
+      const offset = (Math.floor(y / 38) % 2) * 20;
+      for (let x = 20 + offset; x < 256; x += 40) {
         ctx.beginPath();
-        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.arc(x, y, 10, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   } else if (pattern === 't') {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    // Estrellas grandes con alto contraste
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
     const coords = [
-      [34, 34, 9], [96, 28, 7], [164, 42, 10], [224, 30, 8],
-      [62, 86, 10], [130, 84, 8], [198, 92, 9], [244, 72, 6],
+      [34, 34, 13], [98, 28, 10], [164, 40, 14], [224, 30, 11],
+      [62, 88, 13], [130, 84, 11], [198, 92, 13], [244, 72, 9],
     ];
-    coords.forEach(([x, y, r]) => drawStarShape(ctx, x, y, 5, r, r * 0.45));
+    coords.forEach(([x, y, r]) => drawStarShape(ctx, x, y, 5, r, r * 0.44));
+  } else if (pattern === 'w') {
+    // Espiral bicolor llamativa
+    ctx.fillStyle = darkTone;
+    for (let x = -64; x < 320; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.bezierCurveTo(x + 45, 42, x - 25, 86, x + 24, 128);
+      ctx.lineTo(x + 48, 128);
+      ctx.bezierCurveTo(x - 1, 86, x + 69, 42, x + 24, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (pattern === 'h') {
+    // Corazones nítidos
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    const hearts = [
+      [42, 44, 18], [128, 44, 18], [214, 44, 18],
+      [85, 92, 16], [171, 92, 16],
+    ];
+    hearts.forEach(([x, y, s]) => drawHeartShape(ctx, x, y, s));
   }
 
   return canvas;
@@ -143,21 +181,26 @@ function buildBallMaterial(style) {
   };
 
   if (style.finish === 'm') {
-    opts.roughness = 0.78;
+    opts.roughness = 0.82;
     opts.metalness = 0.02;
-    opts.clearcoat = 0.05;
+    opts.clearcoat = 0.04;
   } else if (style.finish === 'p') {
-    opts.roughness = 0.22;
-    opts.metalness = 0.18;
+    opts.roughness = 0.2;
+    opts.metalness = 0.22;
     opts.clearcoat = 1.0;
-    opts.clearcoatRoughness = 0.05;
+    opts.clearcoatRoughness = 0.04;
     opts.emissive = new THREE.Color(style.color);
-    opts.emissiveIntensity = 0.14;
+    opts.emissiveIntensity = 0.16;
   } else if (style.finish === 'x') {
-    opts.roughness = 0.24;
-    opts.metalness = 0.65;
-    opts.clearcoat = 0.85;
-    opts.clearcoatRoughness = 0.1;
+    opts.roughness = 0.22;
+    opts.metalness = 0.68;
+    opts.clearcoat = 0.88;
+    opts.clearcoatRoughness = 0.08;
+  }
+
+  if (style.extra === 'u') {
+    opts.emissive = new THREE.Color(style.color);
+    opts.emissiveIntensity = 0.34;
   }
 
   return new THREE.MeshPhysicalMaterial(opts);
@@ -173,7 +216,18 @@ function updateSpherePreview() {
 
   const cx = w / 2;
   const cy = h / 2;
-  const r = 38;
+  const r = state.selectedExtra === 'l' ? 40 : 35;
+
+  // Halo luminoso si es Luminosa
+  if (state.selectedExtra === 'u') {
+    const glow = ctx.createRadialGradient(cx, cy, r * 0.7, cx, cy, r + 10);
+    glow.addColorStop(0, state.selectedColor);
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.save();
   ctx.beginPath();
@@ -185,7 +239,7 @@ function updateSpherePreview() {
 
   const shade = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r);
   if (state.selectedFinish === 'm') {
-    shade.addColorStop(0, 'rgba(255,255,255,0.22)');
+    shade.addColorStop(0, 'rgba(255,255,255,0.2)');
     shade.addColorStop(0.65, 'rgba(0,0,0,0)');
     shade.addColorStop(1, 'rgba(15,23,42,0.28)');
   } else if (state.selectedFinish === 'x') {
@@ -213,14 +267,27 @@ function updateSpherePreview() {
   }
   ctx.restore();
 
-  $('sphereStyleLabel').textContent = `${FINISH_LABELS[state.selectedFinish]} • ${PATTERN_LABELS[state.selectedPattern]}`;
+  // Aro dorado si es Con aro
+  if (state.selectedExtra === 'a') {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.32);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r + 9, 10, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  $('sphereStyleLabel').textContent = `${FINISH_LABELS[state.selectedFinish]} • ${PATTERN_LABELS[state.selectedPattern]} • ${EXTRA_LABELS[state.selectedExtra]}`;
   canvas.classList.remove('pop');
   void canvas.offsetWidth;
   canvas.classList.add('pop');
 }
 
 // ============================================================================
-// MOTOR 3D DE LA CÁPSULA (Frasco azulito clarito + Apertura de tapa + Físicas)
+// MOTOR 3D DE LA CÁPSULA (Frasco ultra transparente + Listón con nombre)
 // ============================================================================
 const capsule3D = {
   initialized: false,
@@ -229,20 +296,25 @@ const capsule3D = {
   renderer: null,
   capsuleGroup: null,
   lidGroup: null,
+  ribbonGroup: null,
+  ribbonBandMesh: null,
+  ribbonBowGroup: null,
+  sealMesh: null,
+  capButton: null,
   topMesh: null,
   shadowMesh: null,
   haloRing: null,
   sparkles: null,
   sparklesBasePos: null,
   balls: [],
-  ballRadius: 0.22,
-  jarInnerRadius: 1.06,
+  ballRadius: 0.25,
+  jarInnerRadius: 1.07,
   jarFloorY: -1.06,
-  jarCeilingY: 0.96,
+  jarCeilingY: 0.94,
 
   dropAnim: {
     active: false,
-    phase: 'idle', // 'idle' | 'opening' | 'dropping' | 'closing'
+    phase: 'idle',
     timer: 0,
     ballObj: null,
     jarDip: 0,
@@ -278,6 +350,41 @@ function createSparkleTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+function createNameRibbonTexture(ownerName, theme) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 128;
+  const ctx = canvas2d = c.getContext('2d');
+
+  const palettes = {
+    crema: { bg: '#a7f3d0', text: '#064e3b', border: '#6ee7b7' },
+    lavanda: { bg: '#ddd6fe', text: '#3b0764', border: '#c4b5fd' },
+    durazno: { bg: '#fecdd3', text: '#881337', border: '#fda4af' },
+  };
+  const pal = palettes[theme] || palettes.crema;
+
+  ctx.fillStyle = pal.bg;
+  ctx.fillRect(0, 0, 1024, 128);
+
+  ctx.fillStyle = pal.border;
+  ctx.fillRect(0, 0, 1024, 10);
+  ctx.fillRect(0, 118, 1024, 10);
+
+  const label = `${String(ownerName || 'Cápsula').toUpperCase()}  •  2027`;
+  ctx.fillStyle = pal.text;
+  ctx.font = 'bold 46px Outfit, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Repetimos el nombre 2 veces alrededor del listón para que siempre sea legible al girar
+  ctx.fillText(label, 256, 66);
+  ctx.fillText(label, 768, 66);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
 function init3DCapsule() {
   if (capsule3D.initialized || typeof THREE === 'undefined') return;
 
@@ -297,30 +404,30 @@ function init3DCapsule() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
 
-  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xdbeafe, 1.05);
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xdbeafe, 1.08);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.18);
   keyLight.position.set(4, 7, 6);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.9);
+  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.85);
   rimLight.position.set(-5, 3, -4);
   scene.add(rimLight);
 
-  const bottomLight = new THREE.PointLight(0xe0f2fe, 0.75, 10);
+  const bottomLight = new THREE.PointLight(0xe0f2fe, 0.7, 10);
   bottomLight.position.set(0, -2.2, 2.8);
   scene.add(bottomLight);
 
   const shadowGeo = new THREE.CircleGeometry(1.45, 48);
-  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.2 });
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.18 });
   const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.y = -1.48;
   scene.add(shadowMesh);
 
   const haloGeo = new THREE.TorusGeometry(1.28, 0.018, 12, 64);
-  const haloMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.42 });
+  const haloMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.38 });
   const haloRing = new THREE.Mesh(haloGeo, haloMat);
   haloRing.rotation.x = Math.PI / 2;
   haloRing.position.y = -1.44;
@@ -329,7 +436,7 @@ function init3DCapsule() {
   const capsuleGroup = new THREE.Group();
   scene.add(capsuleGroup);
 
-  // 1) Silueta estilizada del frasco con LatheGeometry
+  // 1) Silueta estilizada del frasco ULTRA TRANSPARENTE
   const jarPoints = [
     new THREE.Vector2(0.01, -1.24),
     new THREE.Vector2(1.06, -1.24),
@@ -343,49 +450,84 @@ function init3DCapsule() {
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0xe0f2fe,
     transparent: true,
-    opacity: 0.15,
-    roughness: 0.04,
-    metalness: 0.02,
+    opacity: 0.07, // Ultra transparente para ver con total nitidez cada pelotita
+    roughness: 0.02,
+    metalness: 0.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
+    clearcoatRoughness: 0.02,
     reflectivity: 0.95,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     depthWrite: false,
   });
   const glassBody = new THREE.Mesh(glassGeo, glassMat);
+  glassBody.renderOrder = 2;
   capsuleGroup.add(glassBody);
 
+  // Aros sutiles en azulito clarito para definir el contorno del vidrio
   const edgeRingMat = new THREE.MeshStandardMaterial({
-    color: 0xbae6fd,
+    color: 0x93c5fd,
     transparent: true,
-    opacity: 0.48,
-    roughness: 0.12,
-    metalness: 0.2,
+    opacity: 0.36,
+    roughness: 0.1,
+    metalness: 0.15,
   });
 
-  const bottomRim = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.022, 16, 64), edgeRingMat);
+  const bottomRim = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.02, 16, 64), edgeRingMat);
   bottomRim.rotation.x = Math.PI / 2;
   bottomRim.position.y = -1.16;
   capsuleGroup.add(bottomRim);
 
-  const shoulderRim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.018, 16, 64), edgeRingMat);
+  const shoulderRim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.015, 16, 64), edgeRingMat);
   shoulderRim.rotation.x = Math.PI / 2;
   shoulderRim.position.y = 0.80;
   capsuleGroup.add(shoulderRim);
 
-  const baseGeo = new THREE.CylinderGeometry(1.14, 1.06, 0.14, 48);
+  const baseGeo = new THREE.CylinderGeometry(1.14, 1.06, 0.12, 48);
   const baseMat = new THREE.MeshPhysicalMaterial({
     color: 0xe0f2fe,
     transparent: true,
-    opacity: 0.42,
-    roughness: 0.08,
+    opacity: 0.24,
+    roughness: 0.06,
     clearcoat: 1.0,
+    depthWrite: false,
   });
   const baseMesh = new THREE.Mesh(baseGeo, baseMat);
   baseMesh.position.y = -1.21;
   capsuleGroup.add(baseMesh);
 
-  // 2) Grupo animado de la Tapa (para abrirse y cerrarse al sellar un recuerdo)
+  // 2) Listón personalizado alrededor del cuello (no tapa las pelotitas de adentro)
+  const ribbonGroup = new THREE.Group();
+  capsuleGroup.add(ribbonGroup);
+
+  const ribbonGeo = new THREE.CylinderGeometry(1.06, 1.11, 0.22, 48, 1, true);
+  const ribbonMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.45,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+  const ribbonBandMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
+  ribbonBandMesh.position.y = 1.01;
+  ribbonGroup.add(ribbonBandMesh);
+
+  // Moño 3D decorativo al frente-derecha del listón
+  const ribbonBowGroup = new THREE.Group();
+  ribbonBowGroup.position.set(0.75, 1.01, 0.78);
+  ribbonBowGroup.rotation.y = Math.PI / 4;
+  const bowMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.35, metalness: 0.2 });
+
+  const loopGeo = new THREE.TorusGeometry(0.11, 0.032, 12, 24);
+  const loopL = new THREE.Mesh(loopGeo, bowMat);
+  loopL.position.set(-0.1, 0.02, 0);
+  loopL.rotation.z = 0.4;
+  const loopR = new THREE.Mesh(loopGeo, bowMat);
+  loopR.position.set(0.1, 0.02, 0);
+  loopR.rotation.z = -0.4;
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 16), bowMat);
+  ribbonBowGroup.add(loopL, loopR, knot);
+  ribbonGroup.add(ribbonBowGroup);
+
+  // 3) Grupo animado de la Tapa
   const lidGroup = new THREE.Group();
   capsuleGroup.add(lidGroup);
 
@@ -409,7 +551,7 @@ function init3DCapsule() {
   capButton.position.y = 1.44;
   lidGroup.add(capButton);
 
-  // 3) Destellos flotantes alrededor del frasco
+  // 4) Destellos flotantes alrededor del frasco
   const sparkleCount = 26;
   const sparkleGeo = new THREE.BufferGeometry();
   const positions = new Float32Array(sparkleCount * 3);
@@ -495,7 +637,7 @@ function init3DCapsule() {
         const localTarget = capsuleGroup.worldToLocal(capsule3D.dragTargetPoint.clone());
         const b = capsule3D.draggedBall;
 
-        const R = capsule3D.ballRadius;
+        const R = b.radius;
         const maxR = capsule3D.jarInnerRadius - R;
         const r = Math.hypot(localTarget.x, localTarget.z);
         if (r > maxR) {
@@ -560,6 +702,11 @@ function init3DCapsule() {
   capsule3D.renderer = renderer;
   capsule3D.capsuleGroup = capsuleGroup;
   capsule3D.lidGroup = lidGroup;
+  capsule3D.ribbonGroup = ribbonGroup;
+  capsule3D.ribbonBandMesh = ribbonBandMesh;
+  capsule3D.ribbonBowGroup = ribbonBowGroup;
+  capsule3D.sealMesh = sealMesh;
+  capsule3D.capButton = capButton;
   capsule3D.topMesh = topMesh;
   capsule3D.shadowMesh = shadowMesh;
   capsule3D.haloRing = haloRing;
@@ -571,14 +718,15 @@ function init3DCapsule() {
 }
 
 function createBallObject(item, serverMsg, data, position, inPhysics = true) {
-  const R = capsule3D.ballRadius;
-  const sphereGeo = new THREE.SphereGeometry(R, 32, 32);
   const style = parseBallStyle(item.color);
+  const R = style.extra === 'l' ? 0.29 : 0.24;
+  const sphereGeo = new THREE.SphereGeometry(R, 32, 32);
 
   const meta = {
     color: style.color,
     finish: style.finish,
     pattern: style.pattern,
+    extra: style.extra,
     categoria: (serverMsg && serverMsg.categoria) || item.categoria || 'Recuerdo',
     autor: (serverMsg && serverMsg.autor) || null,
     mensaje: (serverMsg && serverMsg.mensaje) || null,
@@ -598,10 +746,23 @@ function createBallObject(item, serverMsg, data, position, inPhysics = true) {
   const mesh = new THREE.Mesh(sphereGeo, mat);
   mesh.position.copy(position);
   mesh.rotation.y = Math.random() * Math.PI * 2;
+  mesh.renderOrder = 1;
+
+  // Aro dorado estilo planeta si eligió "Con aro"
+  if (style.extra === 'a') {
+    const ringGeo = new THREE.TorusGeometry(R + 0.055, 0.016, 12, 36);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.65 });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = Math.PI / 2.3;
+    ring.rotation.y = 0.25;
+    mesh.add(ring);
+  }
+
   capsule3D.capsuleGroup.add(mesh);
 
   return {
     mesh,
+    radius: R,
     meta,
     pulse: inPhysics ? 0.5 : 0.2,
     inPhysics,
@@ -641,7 +802,7 @@ function shake3DJar() {
   });
 }
 
-function sync3DObjects(data, theme = 'crema', options = {}) {
+function sync3DObjects(data, theme = 'crema', jarStyle = 'ribbon', options = {}) {
   init3DCapsule();
   if (!capsule3D.initialized) return;
 
@@ -650,10 +811,24 @@ function sync3DObjects(data, theme = 'crema', options = {}) {
     capsule3D.topMesh.material.color.setHex(lidColors[theme] || 0xa7f3d0);
   }
 
+  // Personalización del frasco (Listón con nombre / Sello dorado / Minimalista)
+  if (capsule3D.ribbonGroup && capsule3D.ribbonBandMesh) {
+    const showRibbon = jarStyle === 'ribbon';
+    capsule3D.ribbonGroup.visible = showRibbon;
+    if (showRibbon) {
+      capsule3D.ribbonBandMesh.material.map = createNameRibbonTexture(data.nombre_dueno, theme);
+      capsule3D.ribbonBandMesh.material.needsUpdate = true;
+    }
+  }
+  if (capsule3D.sealMesh && capsule3D.capButton) {
+    const showSeal = jarStyle !== 'minimal';
+    capsule3D.sealMesh.visible = showSeal;
+    capsule3D.capButton.visible = showSeal;
+  }
+
   const esferas = data.esferas || [];
   const mensajesServidor = data.mensajes || [];
 
-  // Si acabamos de sellar una nueva bolita, NO reiniciamos las que ya están abajo
   if (options.animateNewBall && capsule3D.balls.length > 0 && esferas.length > 0) {
     const lastIdx = esferas.length - 1;
     triggerNewBallDropAnimation(esferas[lastIdx], mensajesServidor[lastIdx] || null, data);
@@ -665,10 +840,10 @@ function sync3DObjects(data, theme = 'crema', options = {}) {
 
   esferas.slice(0, 32).forEach((item, idx) => {
     const angle = idx * 2.39996;
-    const dist = Math.min(0.68, 0.18 + (idx % 4) * 0.16);
+    const dist = Math.min(0.66, 0.18 + (idx % 4) * 0.16);
     const pos = new THREE.Vector3(
       Math.cos(angle) * dist,
-      -0.78 + Math.floor(idx / 5) * 0.34,
+      -0.78 + Math.floor(idx / 5) * 0.36,
       Math.sin(angle) * dist
     );
     const ballObj = createBallObject(item, mensajesServidor[idx] || null, data, pos, true);
@@ -715,14 +890,13 @@ function animate3D() {
         capsule3D.lidGroup.rotation.z = 0;
         da.active = false;
         da.phase = 'idle';
-        da.jarDip = -0.055; // Pequeño rebote al sellar la tapa
+        da.jarDip = -0.055;
       }
     }
   }
 
   da.jarDip *= 0.84;
 
-  // Levitación suave del frasco y pulso del aro luminoso
   const bob = Math.sin(t * 1.6) * 0.035 + da.jarDip;
   capsule3D.capsuleGroup.position.y = bob;
   if (capsule3D.shadowMesh) {
@@ -753,17 +927,16 @@ function animate3D() {
   }
 
   const balls = capsule3D.balls;
-  const R = capsule3D.ballRadius;
-  const maxR = capsule3D.jarInnerRadius - R;
-  const floorY = capsule3D.jarFloorY + R;
-  const ceilingY = capsule3D.jarCeilingY - R;
-
   const tiltX = capsule3D.capsuleGroup.rotation.x;
   const gy = -0.003 * Math.cos(tiltX);
   const gz = 0.003 * Math.sin(tiltX);
 
   for (let i = 0; i < balls.length; i++) {
     const b = balls[i];
+    const R = b.radius;
+    const maxR = capsule3D.jarInnerRadius - R;
+    const floorY = capsule3D.jarFloorY + R;
+    const ceilingY = capsule3D.jarCeilingY - R;
 
     if (b.pulse !== undefined) {
       b.pulse += (1 - b.pulse) * 0.16;
@@ -813,16 +986,16 @@ function animate3D() {
     }
   }
 
-  // Colisiones independientes entre pelotitas (3 pasadas)
-  const minDist = R * 2;
-  const minDistSq = minDist * minDist;
-
+  // Colisiones independientes entre pelotitas de distintos tamaños (3 pasadas)
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < balls.length; i++) {
       for (let j = i + 1; j < balls.length; j++) {
         const a = balls[i];
         const b = balls[j];
         if (!a.inPhysics || !b.inPhysics) continue;
+
+        const minDist = a.radius + b.radius;
+        const minDistSq = minDist * minDist;
 
         const dx = b.mesh.position.x - a.mesh.position.x;
         const dy = b.mesh.position.y - a.mesh.position.y;
@@ -971,7 +1144,8 @@ function showView(viewId) {
   $(viewId).classList.add('active');
 }
 
-function normalizeTheme(theme) {
+function parseCapsuleTheme(rawTema) {
+  const parts = String(rawTema || 'crema').split('|');
   const map = {
     midnight: 'crema',
     aurora: 'lavanda',
@@ -980,14 +1154,17 @@ function normalizeTheme(theme) {
     lavanda: 'lavanda',
     durazno: 'durazno',
   };
-  return map[theme] || 'crema';
+  return {
+    theme: map[parts[0]] || 'crema',
+    jarStyle: parts[1] || 'ribbon',
+  };
 }
 
-function applyTheme(theme) {
-  const safeTheme = normalizeTheme(theme);
+function applyTheme(rawTema) {
+  const parsed = parseCapsuleTheme(rawTema);
   document.body.classList.remove('theme-crema', 'theme-lavanda', 'theme-durazno');
-  document.body.classList.add(`theme-${safeTheme}`);
-  return safeTheme;
+  document.body.classList.add(`theme-${parsed.theme}`);
+  return parsed;
 }
 
 // ==========================================================================
@@ -1002,6 +1179,16 @@ function bindEvents() {
     state.selectedTheme = btn.dataset.theme;
     applyTheme(state.selectedTheme);
   });
+
+  if ($('jarStyleSelector')) {
+    $('jarStyleSelector').addEventListener('click', (e) => {
+      const btn = e.target.closest('.mini-chip');
+      if (!btn) return;
+      document.querySelectorAll('#jarStyleSelector .mini-chip').forEach((c) => c.classList.remove('active'));
+      btn.classList.add('active');
+      state.selectedJarStyle = btn.dataset.jar;
+    });
+  }
 
   $('formCreateCapsule').addEventListener('submit', handleCreateCapsule);
   $('btnLeaveMessage').addEventListener('click', () => {
@@ -1057,6 +1244,17 @@ function bindEvents() {
     state.selectedPattern = btn.dataset.pattern;
     updateSpherePreview();
   });
+
+  if ($('extraSelector')) {
+    $('extraSelector').addEventListener('click', (e) => {
+      const btn = e.target.closest('.mini-chip');
+      if (!btn) return;
+      document.querySelectorAll('#extraSelector .mini-chip').forEach((c) => c.classList.remove('active'));
+      btn.classList.add('active');
+      state.selectedExtra = btn.dataset.extra;
+      updateSpherePreview();
+    });
+  }
 
   $('inputMsgText').addEventListener('input', (e) => {
     $('charCount').textContent = e.target.value.length;
@@ -1140,7 +1338,7 @@ async function handleCreateCapsule(e) {
   try {
     const data = await apiCall('createCapsule', {
       nombre_dueno: nombre,
-      tema: state.selectedTheme,
+      tema: `${state.selectedTheme}|${state.selectedJarStyle}`,
       fecha_desbloqueo: DEFAULT_UNLOCK_ISO,
     });
 
@@ -1262,7 +1460,7 @@ function handleOwnerLogin(e) {
 // RENDERIZADO DE LA CÁPSULA
 // ============================================================================
 function renderCapsule(data, options = {}) {
-  const activeTheme = applyTheme(data.tema);
+  const { theme, jarStyle } = applyTheme(data.tema);
 
   $('capsuleTitle').textContent = `Cápsula de ${data.nombre_dueno}`;
   $('msgCountNumber').textContent = data.total_mensajes || 0;
@@ -1280,7 +1478,7 @@ function renderCapsule(data, options = {}) {
     : `Deja un mensaje secreto para ${data.nombre_dueno}. Se abrirá en Año Nuevo.`;
 
   startCountdown(data.fecha_desbloqueo, isUnlocked);
-  sync3DObjects(data, activeTheme, options);
+  sync3DObjects(data, theme, jarStyle, options);
 }
 
 function startCountdown(targetIso, alreadyUnlocked) {
@@ -1450,7 +1648,7 @@ function demoBackend(action, payload) {
       id_capsula: id,
       nombre_dueno: payload.nombre_dueno,
       codigo_dueno: code,
-      tema: payload.tema || 'crema',
+      tema: payload.tema || 'crema|ribbon',
       fecha_desbloqueo: payload.fecha_desbloqueo || DEFAULT_UNLOCK_ISO,
     };
     save();
