@@ -198,7 +198,7 @@
           </div>
           <div class="jar-meta-bar">
             <div class="jar-counter">
-              <strong id="msgCountNumber">0</strong> recuerdos sellados
+              <strong id="msgCountNumber">0</strong> <span id="msgCountLabel">recuerdos sellados</span>
             </div>
             <div class="capsule-3d-hint">Toca o arrastra una pelotita, o gira el frasco</div>
           </div>
@@ -206,11 +206,20 @@
 
         <!-- Acciones principales -->
         <div class="capsule-actions">
-          <button class="btn-primary btn-lg btn-shimmer" id="btnLeaveMessage">
-            Sellar un recuerdo
+          <div class="visitor-primary-row" id="visitorPrimaryRow">
+            <button class="btn-primary btn-lg btn-shimmer" id="btnLeaveMessage">
+              Sellar un recuerdo
+            </button>
+            <a href="?" class="create-own-link-inline" id="linkCreateOwn">
+              Crea el tuyo
+            </a>
+          </div>
+
+          <button type="button" class="btn-delete-own-link hidden" id="btnVisitorDeleteLast">
+            Borrar mi recuerdo
           </button>
 
-          <div class="action-row-secondary">
+          <div class="action-row-secondary hidden" id="ownerShareActions">
             <button class="btn-secondary" id="btnShareCapsule">
               Compartir enlace
             </button>
@@ -218,10 +227,6 @@
               Tarjeta Story
             </button>
           </div>
-
-          <a href="?" class="create-own-link" id="linkCreateOwn">
-            ¿Quieres la tuya? Crea tu propia Cápsula 2027 →
-          </a>
         </div>
       </section>
     </main>
