@@ -80,6 +80,15 @@
             </div>
           </div>
 
+          <div class="input-group">
+            <label>Detalle del frasco 3D</label>
+            <div class="pill-selector" id="jarStyleSelector">
+              <button type="button" class="mini-chip active" data-jar="ribbon">Listón con tu nombre</button>
+              <button type="button" class="mini-chip" data-jar="seal">Sello dorado</button>
+              <button type="button" class="mini-chip" data-jar="minimal">Minimalista</button>
+            </div>
+          </div>
+
           <button type="submit" class="btn-primary btn-lg btn-shimmer" id="btnCreateSubmit">
             <span>Crear mi cápsula gratis</span>
             <span class="btn-arrow">→</span>
@@ -283,7 +292,7 @@
           <div class="customizer-top">
             <div class="customizer-title-wrap">
               <span class="customizer-title">Personaliza tu esfera 3D</span>
-              <span class="customizer-subtitle" id="sphereStyleLabel">Brillante • Liso</span>
+              <span class="customizer-subtitle" id="sphereStyleLabel">Brillante • Liso • Normal</span>
             </div>
             <canvas id="spherePreviewCanvas" width="96" height="96" class="sphere-preview-canvas" aria-label="Vista previa de tu esfera"></canvas>
           </div>
@@ -323,6 +332,18 @@
               <button type="button" class="mini-chip" data-pattern="d">Lunares</button>
               <button type="button" class="mini-chip" data-pattern="b">Degradado</button>
               <button type="button" class="mini-chip" data-pattern="t">Estrellas</button>
+              <button type="button" class="mini-chip" data-pattern="w">Espiral</button>
+              <button type="button" class="mini-chip" data-pattern="h">Corazón</button>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label>Detalle especial</label>
+            <div class="pill-selector" id="extraSelector">
+              <button type="button" class="mini-chip active" data-extra="n">Normal</button>
+              <button type="button" class="mini-chip" data-extra="l">Grande</button>
+              <button type="button" class="mini-chip" data-extra="a">Con aro</button>
+              <button type="button" class="mini-chip" data-extra="u">Luminosa</button>
             </div>
           </div>
         </div>
