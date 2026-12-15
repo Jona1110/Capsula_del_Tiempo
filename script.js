@@ -1849,6 +1849,10 @@ function showView(viewId) {
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(viewId).classList.add('active');
   setCreatePreviewActive(viewId === 'viewCreate');
+  const donationCard = document.querySelector('.donation-card');
+  if (donationCard && viewId === 'viewCreate') {
+    donationCard.classList.remove('hidden');
+  }
 }
 
 function parseCapsuleTheme(rawTema) {
@@ -1929,6 +1933,16 @@ function bindEvents() {
     $('btnShakeJar').addEventListener('click', (e) => {
       e.stopPropagation();
       shake3DJar();
+    });
+  }
+
+  if ($('btnVisitorDeleteLast')) {
+    $('btnVisitorDeleteLast').addEventListener('click', async () => {
+      const sent = getSentMessageTokens(state.capsuleId);
+      if (!sent.length) return;
+      const last = sent[sent.length - 1];
+      if (!confirm('¿Seguro que quieres borrar tu recuerdo de esta cápsula?')) return;
+      await handleDeleteMessage(last.id_mensaje, last.token_borrado);
     });
   }
 
@@ -2282,14 +2296,27 @@ function handleOwnerLogin(e) {
 // ============================================================================
 function renderCapsule(data, options = {}) {
   const { theme, jarStyle } = applyTheme(data.tema);
+  const count = Number(data.total_mensajes || 0);
 
   $('capsuleTitle').textContent = `Cápsula de ${data.nombre_dueno}`;
-  $('msgCountNumber').textContent = data.total_mensajes || 0;
+  $('msgCountNumber').textContent = count;
+  if ($('msgCountLabel')) {
+    $('msgCountLabel').textContent = count === 1 ? 'recuerdo sellado' : 'recuerdos sellados';
+  }
 
   const isUnlocked = Boolean(data.desbloqueada);
   const isOwner = Boolean(data.es_dueno);
+  const sentTokens = getSentMessageTokens(state.capsuleId);
 
   $('ownerModeBadge').classList.toggle('hidden', !isOwner);
+  if ($('ownerShareActions')) $('ownerShareActions').classList.toggle('hidden', !isOwner);
+  if ($('linkCreateOwn')) $('linkCreateOwn').classList.toggle('hidden', isOwner);
+  if ($('btnVisitorDeleteLast')) {
+    $('btnVisitorDeleteLast').classList.toggle('hidden', isUnlocked || sentTokens.length === 0);
+  }
+  const donationCard = document.querySelector('.donation-card');
+  if (donationCard) donationCard.classList.toggle('hidden', !isOwner);
+
   $('capsuleStatusBadge').textContent = isUnlocked
     ? 'Cápsula abierta'
     : 'Sellada hasta el 1 de enero';
