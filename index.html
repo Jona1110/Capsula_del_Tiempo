@@ -511,27 +511,53 @@
 
 
   <!-- =========================================================
-       MODAL: TARJETA STORY PARA CAPTURA DE PANTALLA EN CELULAR
+       MODAL: COMPARTE TU CÁPSULA (LINK + ESTADO WHATSAPP / IG STORY)
        ========================================================= -->
   <div class="modal-backdrop" id="modalStoryCard" aria-hidden="true">
-    <div class="modal-card glass-card modal-scrollable story-modal-card">
+    <div class="modal-card glass-card modal-scrollable share-sheet-card">
       <div class="modal-header">
-        <h3>Tu tarjeta Story</h3>
+        <h3>Comparte tu cápsula</h3>
         <button class="btn-icon" data-close-modal="modalStoryCard" aria-label="Cerrar">✕</button>
       </div>
-      <p class="story-modal-hint">
-        Toma captura de pantalla o mantén presionada la imagen para guardarla en tu celular.
+
+      <p class="share-sheet-sub">
+        Quien entre con este link puede dejarte un recuerdo. Solo tú la abres en Año Nuevo.
       </p>
-      <div class="story-preview-frame">
-        <img id="storyPreviewImg" alt="Tarjeta 9:16 para Instagram Stories" />
+
+      <div class="share-link-box">
+        <span id="shareShortUrlText" class="share-link-url">capsula2027.netlify.app</span>
+        <button type="button" class="btn-ghost btn-sm" id="btnCopyShareLink">Copiar link</button>
       </div>
-      <div class="story-modal-actions">
-        <button type="button" class="btn-primary" id="btnShareStoryImg">
-          Enviar a WhatsApp / Compartir
-        </button>
-        <button type="button" class="btn-secondary" id="btnCopyStoryCaption">
-          Copiar texto con enlace
-        </button>
+
+      <button type="button" class="btn-primary share-send-link-btn" id="btnNativeShareLink">
+        Enviar link
+      </button>
+
+      <div class="share-divider"></div>
+
+      <div class="share-story-section">
+        <h4 class="share-story-heading">Para tu estado o historia</h4>
+        <p class="share-story-desc">
+          Tu link va escrito en la imagen. En WhatsApp también va debajo de la foto.
+        </p>
+
+        <div class="share-story-row">
+          <button type="button" class="share-thumb-btn" id="btnZoomStoryThumb" title="Ver imagen completa">
+            <img id="storyPreviewImg" alt="Vista previa de tarjeta 9:16" />
+          </button>
+
+          <div class="share-story-buttons">
+            <button type="button" class="btn-secondary share-platform-btn" id="btnShareWhatsAppStatus">
+              Estado de WhatsApp
+            </button>
+            <button type="button" class="btn-secondary share-platform-btn" id="btnShareIgStory">
+              Historia de Instagram
+            </button>
+            <button type="button" class="btn-link-subtle" id="btnCopyStoryCaption">
+              Copiar texto con enlace
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
