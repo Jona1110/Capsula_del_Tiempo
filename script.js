@@ -34,6 +34,8 @@ const state = {
   storyJpegFile: null,
   storyDataUrl: '',
   countdownTimer: null,
+  lang: localStorage.getItem('c2027_lang') || 'es',
+  soundEnabled: localStorage.getItem('c2027_sound') !== 'off',
   isDemoMode: APPS_SCRIPT_URL === 'PEGA_AQUI_TU_URL' || !APPS_SCRIPT_URL.startsWith('http'),
 };
 
@@ -969,6 +971,7 @@ function triggerNewBallDropAnimation(item, serverMsg, data) {
 }
 
 function shake3DJar() {
+  playGlassClink(0.95);
   if (!capsule3D.initialized) return;
   const dir = Math.random() > 0.5 ? 1 : -1;
   capsule3D.rotVelocity.y += dir * 0.14;
@@ -991,6 +994,165 @@ function shake3DJar() {
   });
 }
 
+
+
+// ============================================================================
+// SONIDO SINTÉTICO SUAVE (WEB AUDIO API) & IDIOMA ES / EN
+// ============================================================================
+let audioCtx = null;
+let lastClinkTime = 0;
+
+function getAudioContext() {
+  if (!state.soundEnabled) return null;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) audioCtx = new Ctx();
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playGlassClink(intensity = 0.5) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const nowMs = Date.now();
+  if (nowMs - lastClinkTime < 130) return;
+  lastClinkTime = nowMs;
+
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(1150 + Math.random() * 550, t);
+  const vol = Math.min(0.055, Math.max(0.012, intensity * 0.045));
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.085);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + 0.09);
+}
+
+function playSealChime() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  [523.25, 659.25, 783.99].forEach((freq, idx) => {
+    const t = ctx.currentTime + idx * 0.07;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.045, t);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.25);
+  });
+}
+
+function updateSoundButtonUI() {
+  const onIcon = $('iconSoundOn');
+  const offIcon = $('iconSoundOff');
+  if (onIcon && offIcon) {
+    onIcon.classList.toggle('hidden', !state.soundEnabled);
+    offIcon.classList.toggle('hidden', state.soundEnabled);
+  }
+}
+
+function toggleSound() {
+  state.soundEnabled = !state.soundEnabled;
+  localStorage.setItem('c2027_sound', state.soundEnabled ? 'on' : 'off');
+  updateSoundButtonUI();
+  if (state.soundEnabled) {
+    playGlassClink(0.8);
+    showToast(state.lang === 'en' ? 'Sound enabled' : 'Sonido activado');
+  } else {
+    showToast(state.lang === 'en' ? 'Sound muted' : 'Sonido silenciado');
+  }
+}
+
+const I18N_UI = {
+  es: {
+    myCapsule: 'Mi cápsula',
+    shakeJar: 'Agitar frasco',
+    sealMemory: 'Sellar un recuerdo',
+    createYours: 'Crea el tuyo',
+    deleteMyMemory: 'Borrar mi recuerdo',
+    shareLink: 'Compartir enlace',
+    storyCard: 'Tarjeta Story',
+    hint3d: 'Toca o arrastra una pelotita, o gira el frasco',
+    days: 'Días',
+    hours: 'Horas',
+    min: 'Min',
+    seg: 'Seg',
+    helpTitle: '¿Cómo funciona?',
+    help1Title: '1. Sella recuerdos secretos',
+    help1Text: 'Elige un agradecimiento, anécdota o reto, personaliza tu esfera 3D y adjunta una foto si quieres.',
+    help2Title: '2. Privacidad hasta Año Nuevo',
+    help2Text: 'Nadie puede leer los mensajes ni ver las fotos antes del 1 de enero de 2027 a medianoche.',
+    help3Title: '3. ¿Abriste tu cápsula en otro navegador?',
+    help3Text: 'Si no ves tus botones de dueño, entra a Mi cápsula arriba a la derecha con el ID de tu enlace y tu código secreto.',
+  },
+  en: {
+    myCapsule: 'My capsule',
+    shakeJar: 'Shake jar',
+    sealMemory: 'Seal a memory',
+    createYours: 'Create yours',
+    deleteMyMemory: 'Delete my memory',
+    shareLink: 'Share link',
+    storyCard: 'Story Card',
+    hint3d: 'Tap or drag a sphere, or rotate the jar',
+    days: 'Days',
+    hours: 'Hours',
+    min: 'Min',
+    seg: 'Sec',
+    helpTitle: 'How does it work?',
+    help1Title: '1. Seal secret memories',
+    help1Text: 'Pick a thank-you note, story, or dare, customize your 3D sphere, and optionally attach a photo.',
+    help2Title: '2. Private until New Year',
+    help2Text: 'Nobody can read messages or view photos before January 1, 2027 at midnight.',
+    help3Title: '3. Opened in a different browser?',
+    help3Text: 'If you do not see your owner buttons, tap My capsule at the top right with your link ID and secret code.',
+  },
+};
+
+function applyLanguage(lang) {
+  state.lang = lang === 'en' ? 'en' : 'es';
+  localStorage.setItem('c2027_lang', state.lang);
+  const t = I18N_UI[state.lang];
+
+  if ($('btnToggleLang')) $('btnToggleLang').textContent = state.lang.toUpperCase();
+  if ($('btnOpenOwnerLogin')) $('btnOpenOwnerLogin').textContent = t.myCapsule;
+  if ($('btnShakeJar')) $('btnShakeJar').textContent = t.shakeJar;
+  if ($('btnLeaveMessage')) $('btnLeaveMessage').textContent = t.sealMemory;
+  if ($('linkCreateOwn')) $('linkCreateOwn').textContent = t.createYours;
+  if ($('btnVisitorDeleteLast')) $('btnVisitorDeleteLast').textContent = t.deleteMyMemory;
+  if ($('btnShareCapsule')) $('btnShareCapsule').textContent = t.shareLink;
+  if ($('btnDownloadStoryCard')) $('btnDownloadStoryCard').textContent = t.storyCard;
+
+  const hintEl = document.querySelector('.capsule-3d-hint');
+  if (hintEl) hintEl.textContent = t.hint3d;
+
+  const cdLabels = document.querySelectorAll('.cd-lbl');
+  if (cdLabels.length === 4) {
+    cdLabels[0].textContent = t.days;
+    cdLabels[1].textContent = t.hours;
+    cdLabels[2].textContent = t.min;
+    cdLabels[3].textContent = t.seg;
+  }
+
+  if ($('helpModalTitle')) $('helpModalTitle').textContent = t.helpTitle;
+  if ($('helpItem1Title')) $('helpItem1Title').textContent = t.help1Title;
+  if ($('helpItem1Text')) $('helpItem1Text').textContent = t.help1Text;
+  if ($('helpItem2Title')) $('helpItem2Title').textContent = t.help2Title;
+  if ($('helpItem2Text')) $('helpItem2Text').textContent = t.help2Text;
+  if ($('helpItem3Title')) $('helpItem3Title').textContent = t.help3Title;
+  if ($('helpItem3Text')) $('helpItem3Text').textContent = t.help3Text;
+
+  updateMotionButtonUI();
+}
 
 // ============================================================================
 // SENSORES DEL CELULAR: INCLINACIÓN (GRAVEDAD) Y AGITADO FÍSICO
@@ -1065,7 +1227,8 @@ function stopMotionListeners() {
 function updateMotionButtonUI() {
   const btn = $('btnEnableMotion');
   if (!btn) return;
-  btn.textContent = capsule3D.motionEnabled ? 'Inclinación: ON' : 'Inclinación: OFF';
+  const prefix = state.lang === 'en' ? 'Tilt' : 'Inclinación';
+  btn.textContent = capsule3D.motionEnabled ? `${prefix}: ON` : `${prefix}: OFF`;
   btn.classList.toggle('active', capsule3D.motionEnabled);
 }
 
@@ -1405,6 +1568,7 @@ function animate3D() {
           const velAlongNormal = rvx * nx + rvy * ny + rvz * nz;
 
           if (velAlongNormal < 0) {
+            if (velAlongNormal < -0.025) playGlassClink(Math.min(1, Math.abs(velAlongNormal) * 12));
             const impulse = -(1 + 0.38) * velAlongNormal * 0.5;
             if (!aDragged) {
               a.vel.x -= impulse * nx;
@@ -1833,6 +1997,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initDonationSection();
   bindEvents();
+  updateSoundButtonUI();
+  applyLanguage(state.lang);
   updateSpherePreview();
   refreshSavedCapsulesUI();
   routeFromUrl();
@@ -2096,6 +2262,21 @@ function bindEvents() {
 
   $('formOwnerLogin').addEventListener('submit', handleOwnerLogin);
 
+  if ($('btnHelp')) {
+    $('btnHelp').addEventListener('click', () => {
+      playGlassClink(0.4);
+      openModal('modalHelp');
+    });
+  }
+  if ($('btnToggleLang')) {
+    $('btnToggleLang').addEventListener('click', () => {
+      playGlassClink(0.4);
+      applyLanguage(state.lang === 'es' ? 'en' : 'es');
+    });
+  }
+  if ($('btnToggleSound')) {
+    $('btnToggleSound').addEventListener('click', toggleSound);
+  }
   $('btnOpenDonation').addEventListener('click', () => openModal('modalDonation'));
   $('btnCopyClabe').addEventListener('click', () => {
     const cleanClabe = DONATION_CONFIG.clabe.replace(/\s+/g, '');
@@ -2275,6 +2456,7 @@ async function handleLeaveMessage(e) {
     $('charCount').textContent = '0';
     clearSelectedPhoto();
     closeModal('modalLeaveMsg');
+    playSealChime();
     showToast('Tu recuerdo quedó sellado en la cápsula.');
     await loadCapsule(state.capsuleId, { animateNewBall: true });
   } catch (err) {
