@@ -61,6 +61,16 @@ function encodeBallStyle() {
   return `${state.selectedColor}|${state.selectedFinish}|${state.selectedPattern}|${state.selectedExtra}`;
 }
 
+function enrichBallHex(hex) {
+  const c = new THREE.Color(hex);
+  const hsl = {};
+  c.getHSL(hsl);
+  hsl.s = Math.min(1, hsl.s * 1.28 + 0.06);
+  hsl.l = Math.max(0.28, Math.min(0.72, hsl.l * 0.84));
+  c.setHSL(hsl.h, hsl.s, hsl.l);
+  return '#' + c.getHexString();
+}
+
 function adjustHexBrightness(hex, factor) {
   const num = parseInt(hex.slice(1), 16);
   const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
@@ -165,10 +175,14 @@ function createBallPatternCanvas(hex, pattern) {
 }
 
 function buildBallMaterial(style) {
-  const texCanvas = createBallPatternCanvas(style.color, style.pattern);
+  const richColor = enrichBallHex(style.color);
+  const texCanvas = createBallPatternCanvas(richColor, style.pattern);
   const texture = new THREE.CanvasTexture(texCanvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
+  if (typeof THREE.sRGBEncoding !== 'undefined') {
+    texture.encoding = THREE.sRGBEncoding;
+  }
 
   const opts = {
     map: texture,
@@ -448,6 +462,9 @@ function createNameRibbonTexture(ownerName, theme, renderer) {
   });
 
   const tex = new THREE.CanvasTexture(c);
+  if (typeof THREE.sRGBEncoding !== 'undefined') {
+    tex.encoding = THREE.sRGBEncoding;
+  }
   tex.wrapS = THREE.RepeatWrapping;
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
@@ -497,20 +514,23 @@ function init3DCapsule() {
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.0;
+  if (typeof THREE.sRGBEncoding !== 'undefined') {
+    renderer.outputEncoding = THREE.sRGBEncoding;
+  }
 
-  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xdbeafe, 1.08);
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.75);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.18);
+  const keyLight = new THREE.DirectionalLight(0xffffff, 0.95);
   keyLight.position.set(4, 7, 6);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.85);
+  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.55);
   rimLight.position.set(-5, 3, -4);
   scene.add(rimLight);
 
-  const bottomLight = new THREE.PointLight(0xe0f2fe, 0.7, 10);
+  const bottomLight = new THREE.PointLight(0xe0f2fe, 0.35, 10);
   bottomLight.position.set(0, -2.2, 2.8);
   scene.add(bottomLight);
 
@@ -1465,13 +1485,16 @@ function initCreatePreview3D() {
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.0;
+  if (typeof THREE.sRGBEncoding !== 'undefined') {
+    renderer.outputEncoding = THREE.sRGBEncoding;
+  }
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xdbeafe, 1.1));
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.78));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 0.95);
   keyLight.position.set(4, 7, 6);
   scene.add(keyLight);
-  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.85);
+  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.55);
   rimLight.position.set(-5, 3, -4);
   scene.add(rimLight);
 
