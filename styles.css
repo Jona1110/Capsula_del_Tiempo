@@ -1570,3 +1570,32 @@ button {
   color: var(--text-main);
   text-decoration: underline;
 }
+
+.btn-motion-jar {
+  position: absolute;
+  top: 8px;
+  left: 4px;
+  z-index: 4;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  backdrop-filter: blur(8px);
+  transition: transform 0.2s var(--ease-spring), background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.btn-motion-jar:hover {
+  background: #ffffff;
+  color: var(--text-main);
+  transform: translateY(-1px);
+}
+
+.btn-motion-jar.active {
+  background: var(--accent-soft);
+  border-color: var(--border-glow);
+  color: var(--accent-text);
+}
