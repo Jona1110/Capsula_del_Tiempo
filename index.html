@@ -31,7 +31,7 @@
         <span class="brand-text">Cápsula <strong>2027</strong></span>
       </a>
       <div class="topbar-actions">
-        <button class="btn-ghost btn-sm" id="btnOpenOwnerLogin" title="Entrar con código de dueño">
+        <button class="btn-ghost btn-sm" id="btnOpenOwnerLogin" title="Ir a mi cápsula guardada">
           Mi cápsula
         </button>
       </div>
@@ -41,6 +41,17 @@
          VISTA 1: LANDING / CREAR CÁPSULA
          ========================================================= -->
     <main id="viewCreate" class="view active">
+      <!-- Acceso directo si ya tiene una cápsula guardada en este navegador -->
+      <section class="saved-capsule-banner glass-card hidden" id="savedCapsuleBanner">
+        <div class="saved-banner-info">
+          <span class="saved-banner-label">Tu cápsula guardada</span>
+          <strong id="savedBannerTitle">Cápsula</strong>
+        </div>
+        <button type="button" class="btn-primary btn-sm-pill" id="btnGoSavedCapsule">
+          Abrir →
+        </button>
+      </section>
+
       <section class="hero-card glass-card">
         <div class="badge-pill">Edición Año Nuevo 2027</div>
         <h1>Guarda lo que tus amigos no te dicen hoy.</h1>
@@ -377,14 +388,21 @@
   </div>
 
   <!-- =========================================================
-       MODAL: ENTRAR CON CÓDIGO DE DUEÑO
+       MODAL: ENTRAR CON CÓDIGO DE DUEÑO / CÁPSULAS GUARDADAS
        ========================================================= -->
   <div class="modal-backdrop" id="modalOwnerLogin" aria-hidden="true">
-    <div class="modal-card glass-card">
+    <div class="modal-card glass-card modal-scrollable">
       <div class="modal-header">
-        <h3>Entrar a mi cápsula</h3>
+        <h3>Mi cápsula</h3>
         <button class="btn-icon" data-close-modal="modalOwnerLogin" aria-label="Cerrar">✕</button>
       </div>
+
+      <!-- Lista rápida de cápsulas guardadas en este navegador -->
+      <div id="savedCapsulesSection" class="saved-capsules-section hidden">
+        <span class="saved-section-title">Guardadas en este dispositivo</span>
+        <div id="savedCapsulesList" class="saved-capsules-list"></div>
+      </div>
+
       <form id="formOwnerLogin" class="form-stack">
         <div class="input-group">
           <label for="inputLoginCapsuleId">ID de tu cápsula (los 6 caracteres del enlace)</label>
@@ -409,7 +427,7 @@
           />
         </div>
         <button type="submit" class="btn-primary btn-lg">
-          Desbloquear vista de dueño
+          Entrar y guardar en este navegador
         </button>
       </form>
     </div>
