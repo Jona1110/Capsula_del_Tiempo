@@ -7,11 +7,14 @@
  *    id_capsula | nombre_dueno | codigo_dueno | tema | fecha_desbloqueo | fecha_creacion
  *
  * 2) "Mensajes" con encabezados en Fila 1:
- *    id_mensaje | id_capsula | autor | categoria | color | mensaje | token_borrado | fecha_creacion
+ *    id_mensaje | id_capsula | autor | categoria | color | mensaje | token_borrado | fecha_creacion | foto
  */
 
 const SHEET_CAPSULAS = 'Capsulas';
 const SHEET_MENSAJES = 'Mensajes';
+
+// Cambia esta clave por la contraseña privada que quieras usar en admin.html
+const ADMIN_KEY = 'CAPSULA2027_ADMIN';
 
 function doGet(e) {
   try {
@@ -38,6 +41,12 @@ function doPost(e) {
     }
     if (action === 'deleteMessage') {
       return jsonResponse(deleteMessage(body));
+    }
+    if (action === 'adminGetAll') {
+      return jsonResponse(adminGetAll(body));
+    }
+    if (action === 'adminDeleteMessage') {
+      return jsonResponse(adminDeleteMessage(body));
     }
 
     return jsonResponse({ ok: false, error: 'Acción POST no válida' });
@@ -106,8 +115,9 @@ function getCapsuleData(idCapsula, codigoDueno) {
         autor: msgRows[j][2],
         categoria: msgRows[j][3],
         color: msgRows[j][4],
-        // Seguridad real: el texto del mensaje NUNCA se envía antes de la fecha
+        // Seguridad real: el texto y la foto NUNCA se envían antes de la fecha
         mensaje: desbloqueada ? msgRows[j][5] : null,
+        foto: desbloqueada ? (msgRows[j][8] || '') : '',
       });
     }
   }
@@ -140,11 +150,13 @@ function addMessage(data) {
 
   const idMensaje = 'm_' + new Date().getTime() + '_' + randomCode(3);
   const tokenBorrado = randomCode(10);
-  const categoria = String(data.categoria || '✨ Recuerdo').slice(0, 40);
-  const color = String(data.color || '#f59e0b').slice(0, 20);
+  const categoria = String(data.categoria || 'Recuerdo').slice(0, 40);
+  const color = String(data.color || '#f59e0b').slice(0, 60);
+  const rawFoto = String(data.foto || '');
+  const foto = rawFoto.startsWith('data:image/') ? rawFoto.slice(0, 48000) : '';
   const ahora = new Date().toISOString();
 
-  sheet.appendRow([idMensaje, idCapsula, autor, categoria, color, mensaje, tokenBorrado, ahora]);
+  sheet.appendRow([idMensaje, idCapsula, autor, categoria, color, mensaje, tokenBorrado, ahora, foto]);
 
   return {
     ok: true,
@@ -175,6 +187,81 @@ function deleteMessage(data) {
   }
 
   return { ok: false, error: 'Mensaje no encontrado o token inválido' };
+}
+
+// ============================================================================
+// FUNCIONES DE ADMINISTRACIÓN (Uso exclusivo desde admin.html)
+// ============================================================================
+function adminGetAll(data) {
+  const key = String(data.admin_key || '').trim();
+  if (!key || key !== ADMIN_KEY) {
+    return { ok: false, error: 'Clave de administrador incorrecta' };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const capRows = ss.getSheetByName(SHEET_CAPSULAS).getDataRange().getValues();
+  const msgRows = ss.getSheetByName(SHEET_MENSAJES).getDataRange().getValues();
+
+  const capsulas = [];
+  for (let i = 1; i < capRows.length; i++) {
+    const id = String(capRows[i][0] || '').trim();
+    if (!id) continue;
+    capsulas.push({
+      id_capsula: id,
+      nombre_dueno: String(capRows[i][1] || ''),
+      codigo_dueno: String(capRows[i][2] || ''),
+      tema: String(capRows[i][3] || 'salvia'),
+      fecha_desbloqueo: String(capRows[i][4] || '2027-01-01T00:00:00'),
+      fecha_creacion: capRows[i][5] ? new Date(capRows[i][5]).toISOString() : '',
+    });
+  }
+
+  const mensajes = [];
+  for (let j = 1; j < msgRows.length; j++) {
+    const idMsg = String(msgRows[j][0] || '').trim();
+    if (!idMsg) continue;
+    mensajes.push({
+      id_mensaje: idMsg,
+      id_capsula: String(msgRows[j][1] || '').trim(),
+      autor: String(msgRows[j][2] || ''),
+      categoria: String(msgRows[j][3] || ''),
+      color: String(msgRows[j][4] || '#34d399'),
+      mensaje: String(msgRows[j][5] || ''),
+      fecha_creacion: msgRows[j][7] ? new Date(msgRows[j][7]).toISOString() : '',
+      foto: String(msgRows[j][8] || ''),
+    });
+  }
+
+  return {
+    ok: true,
+    capsulas: capsulas,
+    mensajes: mensajes,
+  };
+}
+
+function adminDeleteMessage(data) {
+  const key = String(data.admin_key || '').trim();
+  if (!key || key !== ADMIN_KEY) {
+    return { ok: false, error: 'Clave de administrador incorrecta' };
+  }
+
+  const idMensaje = String(data.id_mensaje || '').trim();
+  if (!idMensaje) {
+    return { ok: false, error: 'Falta id_mensaje' };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_MENSAJES);
+  const rows = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === idMensaje) {
+      sheet.deleteRow(i + 1);
+      return { ok: true };
+    }
+  }
+
+  return { ok: false, error: 'Mensaje no encontrado' };
 }
 
 // ============================================================================
