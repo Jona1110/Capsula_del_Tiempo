@@ -488,7 +488,7 @@ function init3DCapsule() {
   camera.position.set(0, 0.45, 6.6);
   camera.lookAt(0, 0.05, 0);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1864,6 +1864,15 @@ function bindEvents() {
   if ($('btnShareStoryImg')) {
     $('btnShareStoryImg').addEventListener('click', handleShareStoryImage);
   }
+  if ($('btnCopyStoryCaption')) {
+    $('btnCopyStoryCaption').addEventListener('click', () => {
+      const shareUrl = `${window.location.origin}${window.location.pathname}?c=${state.capsuleId}`;
+      copyText(
+        `Déjame un recuerdo en mi cápsula, la abro el 1 de enero. ${shareUrl}`,
+        'Texto y enlace copiados para pegar en tu estado'
+      );
+    });
+  }
 
   $('formLeaveMessage').addEventListener('submit', handleLeaveMessage);
 
@@ -2182,60 +2191,140 @@ async function handleShareCapsule() {
   copyText(shareUrl, 'Enlace copiado. Pégalo en tus Stories o WhatsApp');
 }
 
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
 function handleGenerateStoryCard() {
   if (!state.capsule) return;
   const canvas = $('storyCanvas');
   const ctx = canvas.getContext('2d');
+  const { theme } = parseCapsuleTheme(state.capsule.tema);
 
+  const bgPalettes = {
+    crema: ['#fbfaf7', '#eef4ef', '#f7f1f2'],
+    lavanda: ['#faf9ff', '#eef0ff', '#eef6ff'],
+    durazno: ['#fffcf8', '#fff0f2', '#fef9eb'],
+  };
+  const pal = bgPalettes[theme] || bgPalettes.crema;
+
+  // Fondo pastel editorial suave
   const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
-  grad.addColorStop(0, '#fbf9f5');
-  grad.addColorStop(0.5, '#f2f7f4');
-  grad.addColorStop(1, '#fdf2f4');
+  grad.addColorStop(0, pal[0]);
+  grad.addColorStop(0.55, pal[1]);
+  grad.addColorStop(1, pal[2]);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1080, 1920);
 
-  const rad = ctx.createRadialGradient(540, 820, 40, 540, 820, 480);
-  rad.addColorStop(0, 'rgba(167, 243, 208, 0.55)');
-  rad.addColorStop(1, 'rgba(167, 243, 208, 0)');
-  ctx.fillStyle = rad;
-  ctx.fillRect(0, 0, 1080, 1920);
+  // Barra superior editorial: "Cápsula 2027" a la izquierda, "Faltan X días" a la derecha
+  const diffDays = Math.max(
+    0,
+    Math.ceil((new Date(state.capsule.fecha_desbloqueo).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+  );
+  const daysText = state.capsule.desbloqueada
+    ? 'Ya abierta'
+    : diffDays === 1
+      ? 'Falta 1 día'
+      : `Faltan ${diffDays} días`;
 
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#065f46';
-  ctx.font = 'bold 38px Outfit, sans-serif';
-  ctx.fillText('CÁPSULA DEL TIEMPO 2027', 540, 320);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#18202c';
+  ctx.font = 'italic 46px Fraunces, Georgia, serif';
+  ctx.fillText('Cápsula 2027', 96, 175);
 
-  ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 84px Outfit, sans-serif';
-  ctx.fillText(`Cápsula de ${state.capsule.nombre_dueno}`, 540, 470);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 34px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(daysText, 984, 173);
 
+  // Título grande editorial en Fraunces itálica
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#18202c';
+  ctx.font = 'italic 104px Fraunces, Georgia, serif';
+  ctx.fillText('La cápsula de', 96, 330);
+
+  const ownerName = String(state.capsule.nombre_dueno || 'Cápsula').trim();
+  let nameSize = 112;
+  ctx.font = `italic ${nameSize}px Fraunces, Georgia, serif`;
+  while (ctx.measureText(ownerName).width > 888 && nameSize > 64) {
+    nameSize -= 4;
+    ctx.font = `italic ${nameSize}px Fraunces, Georgia, serif`;
+  }
+  ctx.fillText(ownerName, 96, 450);
+
+  // Base circular sutil debajo del frasco 3D
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(540, 860, 220, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.ellipse(540, 1185, 340, 62, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
   ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#6ee7b7';
-  ctx.stroke();
-
-  ctx.fillStyle = '#065f46';
-  ctx.font = 'bold 140px Outfit, sans-serif';
-  ctx.fillText(`${state.capsule.total_mensajes || 0}`, 540, 880);
-
-  ctx.fillStyle = '#526071';
-  ctx.font = '500 36px Plus Jakarta Sans, sans-serif';
-  ctx.fillText('recuerdos sellados', 540, 955);
-
-  ctx.fillStyle = '#526071';
-  ctx.font = '500 40px Plus Jakarta Sans, sans-serif';
-  ctx.fillText('Déjame un agradecimiento, anécdota o reto.', 540, 1260);
-  ctx.fillText('Se abre el 1 de enero a medianoche.', 540, 1325);
-
-  ctx.strokeStyle = 'rgba(30, 41, 59, 0.16)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(220, 1460, 640, 130);
-  ctx.fillStyle = '#1e293b';
-  ctx.font = '600 32px Plus Jakarta Sans, sans-serif';
-  ctx.fillText('AGREGA AQUÍ TU STICKER DE ENLACE', 540, 1538);
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.06)';
+  ctx.stroke();
+  ctx.restore();
+
+  // Captura en vivo del frasco 3D actual
+  if (capsule3D.initialized && capsule3D.renderer && capsule3D.scene && capsule3D.camera) {
+    capsule3D.renderer.render(capsule3D.scene, capsule3D.camera);
+    const jarCanvas = capsule3D.renderer.domElement;
+    const aspect = jarCanvas.width / Math.max(1, jarCanvas.height);
+    const drawH = 740;
+    const drawW = drawH * aspect;
+    ctx.drawImage(jarCanvas, (1080 - drawW) / 2, 490, drawW, drawH);
+  }
+
+  // Texto inferior sobre los recuerdos sellados
+  const count = Number(state.capsule.total_mensajes || 0);
+  const countLine =
+    count === 0
+      ? 'Todavía no hay recuerdos.'
+      : count === 1
+        ? '1 recuerdo sellado.'
+        : `${count} recuerdos sellados.`;
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#18202c';
+  ctx.font = '500 58px Fraunces, Georgia, serif';
+  ctx.fillText(countLine, 96, 1345);
+
+  ctx.font = 'italic 58px Fraunces, Georgia, serif';
+  ctx.fillText('Se abre el 1 de enero.', 96, 1420);
+
+  // Etiqueta + píldora punteada con el enlace corto
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('Déjame uno aquí:', 96, 1525);
+
+  const cleanHost = window.location.host || 'capsula2027.netlify.app';
+  const cleanPath = window.location.pathname === '/' ? '' : window.location.pathname;
+  const shortLink = `${cleanHost}${cleanPath}?c=${state.capsuleId}`;
+
+  ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
+  const linkWidth = Math.min(880, Math.max(460, ctx.measureText(shortLink).width + 92));
+
+  ctx.save();
+  drawRoundedRectPath(ctx, 96, 1555, linkWidth, 96, 48);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.fill();
+  ctx.setLineDash([12, 10]);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(24, 32, 44, 0.35)';
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = '#18202c';
+  ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(shortLink, 142, 1615);
 
   const dataUrl = canvas.toDataURL('image/png');
   const previewImg = $('storyPreviewImg');
@@ -2249,14 +2338,18 @@ async function handleShareStoryImage() {
   const canvas = $('storyCanvas');
   if (!canvas || !state.capsule) return;
 
+  const shareUrl = `${window.location.origin}${window.location.pathname}?c=${state.capsuleId}`;
+  const captionText = `Déjame un recuerdo en mi cápsula, la abro el 1 de enero. ${shareUrl}`;
   const fileName = `capsula-2027-${state.capsule.nombre_dueno.toLowerCase().replace(/\s+/g, '-')}.png`;
+
   try {
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     const file = new File([blob], fileName, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({
         files: [file],
-        title: `Cápsula 2027 de ${state.capsule.nombre_dueno}`,
+        title: `La cápsula de ${state.capsule.nombre_dueno}`,
+        text: captionText,
       });
       return;
     }
@@ -2266,7 +2359,7 @@ async function handleShareStoryImage() {
   link.download = fileName;
   link.href = canvas.toDataURL('image/png');
   link.click();
-  showToast('Si no se descargó, toma captura de pantalla aquí');
+  showToast('Si no se descargó, toma captura y copia el texto con enlace');
 }
 
 function clearSelectedPhoto() {
