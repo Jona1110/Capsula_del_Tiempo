@@ -31,6 +31,28 @@
         <span class="brand-text">Cápsula <em>2027</em></span>
       </a>
       <div class="topbar-actions">
+        <button type="button" class="btn-topbar-icon" id="btnHelp" title="Ayuda" aria-label="Ayuda">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <path d="M9.5 9.2a2.6 2.6 0 0 1 5 1c0 1.8-2.5 2.2-2.5 3.8"></path>
+            <circle cx="12" cy="17.2" r="0.7" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </button>
+        <button type="button" class="btn-topbar-lang" id="btnToggleLang" title="Cambiar idioma">
+          ES
+        </button>
+        <button type="button" class="btn-topbar-icon" id="btnToggleSound" title="Sonido" aria-label="Sonido">
+          <svg id="iconSoundOn" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+            <path d="M18.8 5.8a9 9 0 0 1 0 12.4"></path>
+          </svg>
+          <svg id="iconSoundOff" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="22" y1="9" x2="16" y2="15"></line>
+            <line x1="16" y1="9" x2="22" y2="15"></line>
+          </svg>
+        </button>
         <button class="btn-ghost btn-sm" id="btnOpenOwnerLogin" title="Ir a mi cápsula guardada">
           Mi cápsula
         </button>
@@ -574,6 +596,33 @@
   <canvas id="storyCanvas" width="1080" height="1920" class="hidden"></canvas>
 
   <!-- Contenedor de notificaciones Toast -->
+  
+  <!-- =========================================================
+       MODAL: AYUDA / CÓMO FUNCIONA
+       ========================================================= -->
+  <div class="modal-backdrop" id="modalHelp" aria-hidden="true">
+    <div class="modal-card glass-card modal-scrollable">
+      <div class="modal-header">
+        <h3 id="helpModalTitle">¿Cómo funciona?</h3>
+        <button class="btn-icon" data-close-modal="modalHelp" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="help-list">
+        <div class="help-item">
+          <strong id="helpItem1Title">1. Sella recuerdos secretos</strong>
+          <p id="helpItem1Text">Elige un agradecimiento, anécdota o reto, personaliza tu esfera 3D y adjunta una foto si quieres.</p>
+        </div>
+        <div class="help-item">
+          <strong id="helpItem2Title">2. Privacidad hasta Año Nuevo</strong>
+          <p id="helpItem2Text">Nadie puede leer los mensajes ni ver las fotos antes del 1 de enero de 2027 a medianoche.</p>
+        </div>
+        <div class="help-item">
+          <strong id="helpItem3Title">3. ¿Abriste tu cápsula en otro navegador?</strong>
+          <p id="helpItem3Text">Si no ves tus botones de dueño, entra a Mi cápsula arriba a la derecha con el ID de tu enlace y tu código secreto.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Three.js para la cápsula 3D interactiva -->
