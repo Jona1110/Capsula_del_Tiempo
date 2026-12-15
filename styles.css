@@ -1599,3 +1599,48 @@ button {
   border-color: var(--border-glow);
   color: var(--accent-text);
 }
+
+.visitor-primary-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.visitor-primary-row .btn-primary {
+  flex: 1;
+}
+
+.create-own-link-inline {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-main);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity 0.2s;
+}
+
+.create-own-link-inline:hover {
+  opacity: 0.72;
+}
+
+.btn-delete-own-link {
+  background: none;
+  border: none;
+  margin: 6px auto 0;
+  padding: 4px 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-main);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.btn-delete-own-link:hover {
+  opacity: 0.72;
+}
