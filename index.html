@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Cápsula 2027 — Sella recuerdos para Año Nuevo</title>
-  <meta name="description" content="Crea tu cápsula del tiempo gratis. Tus amigos dejan recuerdos, predicciones y retos que solo se abren el 1 de enero de 2027." />
+  <meta name="description" content="Crea tu cápsula del tiempo gratis. Tus amigos dejan agradecimientos, anécdotas y retos que solo se abren el 1 de enero de 2027." />
   <meta name="theme-color" content="#fbf9f5" />
 
   <!-- Tipografía editorial (Fraunces Serif + Plus Jakarta Sans) -->
@@ -102,6 +102,18 @@
             </div>
           </div>
 
+          <!-- Vista previa 3D en vivo al personalizar -->
+          <div class="create-preview-box">
+            <div class="create-preview-head">
+              <span class="create-preview-title">Vista previa</span>
+              <span class="create-preview-meta" id="createPreviewMeta">Salvia • Listón con tu nombre</span>
+            </div>
+            <div class="create-preview-stage" id="createPreviewWrapper">
+              <canvas id="createPreviewCanvas" aria-label="Vista previa 3D de tu cápsula"></canvas>
+            </div>
+            <span class="create-preview-hint">Gira el frasco para ver la tapa y el listón</span>
+          </div>
+
           <button type="submit" class="btn-primary btn-lg btn-shimmer" id="btnCreateSubmit">
             <span>Crear mi cápsula gratis</span>
             <span class="btn-arrow">→</span>
@@ -122,7 +134,7 @@
           <div class="step-num">02</div>
           <div>
             <h3>Sellan sus recuerdos</h3>
-            <p>Eligen si dejar una predicción, un agradecimiento, una anécdota o un reto.</p>
+            <p>Eligen si dejar un agradecimiento, una anécdota o un reto.</p>
           </div>
         </div>
         <div class="step-card">
@@ -250,7 +262,8 @@
         <button class="btn-icon" data-close-modal="modalInspectBall" aria-label="Cerrar">✕</button>
       </div>
       <div class="inspect-body">
-        <span class="msg-cat" id="inspectCategory">Predicción</span>
+        <span class="msg-cat" id="inspectCategory">Recuerdo</span>
+        <img id="inspectPhotoImg" class="inspect-photo hidden" alt="Foto adjunta del recuerdo" />
         <p class="inspect-message" id="inspectMessageText">
           Mensaje sellado hasta el 1 de enero de 2027 a medianoche.
         </p>
@@ -276,8 +289,7 @@
         <div class="input-group">
           <label>Tipo de mensaje</label>
           <div class="category-grid" id="categorySelector">
-            <button type="button" class="cat-chip active" data-cat="Predicción">Predicción</button>
-            <button type="button" class="cat-chip" data-cat="Agradecimiento">Agradecimiento</button>
+            <button type="button" class="cat-chip active" data-cat="Agradecimiento">Agradecimiento</button>
             <button type="button" class="cat-chip" data-cat="Anécdota">Anécdota</button>
             <button type="button" class="cat-chip" data-cat="Reto">Reto</button>
           </div>
@@ -305,6 +317,21 @@
             required
             autocomplete="off"
           />
+        </div>
+
+        <div class="input-group">
+          <label for="inputMsgPhoto">Foto opcional (se sella hasta Año Nuevo)</label>
+          <div class="photo-upload-row">
+            <label for="inputMsgPhoto" class="btn-secondary photo-upload-btn">
+              Elegir foto
+            </label>
+            <input type="file" id="inputMsgPhoto" accept="image/*" class="hidden" />
+            <span id="photoFileName" class="photo-file-name">Sin foto seleccionada</span>
+            <button type="button" id="btnRemovePhoto" class="btn-remove-photo hidden">Quitar</button>
+          </div>
+          <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
+            <img id="photoPreviewImg" alt="Vista previa de tu foto" />
+          </div>
         </div>
 
         <!-- Personalización de la esfera -->
@@ -478,6 +505,30 @@
             Mercado Pago
           </a>
         </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- =========================================================
+       MODAL: TARJETA STORY PARA CAPTURA DE PANTALLA EN CELULAR
+       ========================================================= -->
+  <div class="modal-backdrop" id="modalStoryCard" aria-hidden="true">
+    <div class="modal-card glass-card modal-scrollable story-modal-card">
+      <div class="modal-header">
+        <h3>Tu tarjeta Story</h3>
+        <button class="btn-icon" data-close-modal="modalStoryCard" aria-label="Cerrar">✕</button>
+      </div>
+      <p class="story-modal-hint">
+        Toma captura de pantalla o mantén presionada la imagen para guardarla en tu celular.
+      </p>
+      <div class="story-preview-frame">
+        <img id="storyPreviewImg" alt="Tarjeta 9:16 para Instagram Stories" />
+      </div>
+      <div class="story-modal-actions">
+        <button type="button" class="btn-primary" id="btnShareStoryImg">
+          Compartir / Guardar imagen
+        </button>
       </div>
     </div>
   </div>
