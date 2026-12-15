@@ -1,0 +1,1516 @@
+/**
+ * ============================================================================
+ * CÁPSULA 2027 — LÓGICA PRINCIPAL + FRASCO CRISTALINO + ESFERAS PERSONALIZADAS
+ * ============================================================================
+ */
+
+// 1. URL de tu Google Apps Script implementado como Web App
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbym7B34nULSksjmhaKVeDfsVWlek23IIfdIZ6UQTAe8k07VFFlfP-R70WRWqg0nHQNn/exec';
+
+// 2. Configura aquí tus datos de donación
+const DONATION_CONFIG = {
+  titular: 'Jonathan Manuel Cortes Corona',
+  banco: 'Nu / BBVA (edita tu banco)',
+  clabe: '0000 0000 0000 0000 00', // Pega tu CLABE interbancaria de 18 dígitos
+  paypalUrl: '', // Ej. 'https://paypal.me/tuusuario'
+  mercadoPagoUrl: '', // Ej. 'https://link.mercadopago.com.mx/tuusuario'
+};
+
+// Fecha oficial de apertura: 1 de enero de 2027 a las 00:00:00 (hora local)
+const DEFAULT_UNLOCK_ISO = '2027-01-01T00:00:00';
+
+// Estado global de la aplicación
+const state = {
+  capsuleId: null,
+  capsule: null,
+  selectedTheme: 'crema',
+  selectedCategory: 'Predicción',
+  selectedColor: '#fda4af',
+  selectedFinish: 'g', // g: brillante, p: perlado, m: mate, x: metálico
+  selectedPattern: 's', // s: liso, r: franjas, d: lunares, b: degradado, t: estrellas
+  countdownTimer: null,
+  isDemoMode: APPS_SCRIPT_URL === 'PEGA_AQUI_TU_URL' || !APPS_SCRIPT_URL.startsWith('http'),
+};
+
+const FINISH_LABELS = { g: 'Brillante', p: 'Perlado', m: 'Mate', x: 'Metálico' };
+const PATTERN_LABELS = { s: 'Liso', r: 'Franjas', d: 'Lunares', b: 'Degradado', t: 'Estrellas' };
+
+const $ = (id) => document.getElementById(id);
+
+// ============================================================================
+// UTILIDADES DE PERSONALIZACIÓN DE ESFERAS (Texturas Procedurales + Vista Previa)
+// ============================================================================
+function parseBallStyle(rawColor) {
+  const parts = String(rawColor || '#fda4af').split('|');
+  const hex = /^#[0-9a-fA-F]{6}$/.test(parts[0]) ? parts[0] : '#fda4af';
+  return {
+    color: hex,
+    finish: parts[1] || 'g',
+    pattern: parts[2] || 's',
+  };
+}
+
+function encodeBallStyle() {
+  return `${state.selectedColor}|${state.selectedFinish}|${state.selectedPattern}`;
+}
+
+function adjustHexBrightness(hex, factor) {
+  const num = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
+  const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
+  const b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function drawStarShape(ctx, cx, cy, spikes, outerR, innerR) {
+  let rot = (Math.PI / 2) * 3;
+  const step = Math.PI / spikes;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - outerR);
+  for (let i = 0; i < spikes; i++) {
+    ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+    rot += step;
+    ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+    rot += step;
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function createBallPatternCanvas(hex, pattern) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  if (pattern === 'b') {
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.35, hex);
+    grad.addColorStop(1, adjustHexBrightness(hex, 0.72));
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+  } else {
+    ctx.fillStyle = hex;
+    ctx.fillRect(0, 0, 256, 128);
+  }
+
+  if (pattern === 'r') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    for (let x = -128; x < 384; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + 14, 0);
+      ctx.lineTo(x + 142, 128);
+      ctx.lineTo(x + 128, 128);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (pattern === 'd') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+    for (let y = 16; y < 128; y += 32) {
+      const offset = (Math.floor(y / 32) % 2) * 16;
+      for (let x = 16 + offset; x < 256; x += 32) {
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (pattern === 't') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    const coords = [
+      [34, 34, 9], [96, 28, 7], [164, 42, 10], [224, 30, 8],
+      [62, 86, 10], [130, 84, 8], [198, 92, 9], [244, 72, 6],
+    ];
+    coords.forEach(([x, y, r]) => drawStarShape(ctx, x, y, 5, r, r * 0.45));
+  }
+
+  return canvas;
+}
+
+function buildBallMaterial(style) {
+  const texCanvas = createBallPatternCanvas(style.color, style.pattern);
+  const texture = new THREE.CanvasTexture(texCanvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+
+  const opts = {
+    map: texture,
+    roughness: 0.16,
+    metalness: 0.04,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.08,
+  };
+
+  if (style.finish === 'm') {
+    opts.roughness = 0.78;
+    opts.metalness = 0.02;
+    opts.clearcoat = 0.05;
+  } else if (style.finish === 'p') {
+    opts.roughness = 0.22;
+    opts.metalness = 0.18;
+    opts.clearcoat = 1.0;
+    opts.clearcoatRoughness = 0.05;
+    opts.emissive = new THREE.Color(style.color);
+    opts.emissiveIntensity = 0.14;
+  } else if (style.finish === 'x') {
+    opts.roughness = 0.24;
+    opts.metalness = 0.65;
+    opts.clearcoat = 0.85;
+    opts.clearcoatRoughness = 0.1;
+  }
+
+  return new THREE.MeshPhysicalMaterial(opts);
+}
+
+function updateSpherePreview() {
+  const canvas = $('spherePreviewCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const cx = w / 2;
+  const cy = h / 2;
+  const r = 38;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  const patternCanvas = createBallPatternCanvas(state.selectedColor, state.selectedPattern);
+  ctx.drawImage(patternCanvas, 0, 0, 128, 128, cx - r, cy - r, r * 2, r * 2);
+
+  const shade = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r);
+  if (state.selectedFinish === 'm') {
+    shade.addColorStop(0, 'rgba(255,255,255,0.22)');
+    shade.addColorStop(0.65, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, 'rgba(15,23,42,0.28)');
+  } else if (state.selectedFinish === 'x') {
+    shade.addColorStop(0, 'rgba(255,255,255,0.85)');
+    shade.addColorStop(0.35, 'rgba(255,255,255,0.12)');
+    shade.addColorStop(0.8, 'rgba(15,23,42,0.35)');
+    shade.addColorStop(1, 'rgba(255,255,255,0.25)');
+  } else if (state.selectedFinish === 'p') {
+    shade.addColorStop(0, 'rgba(255,255,255,0.75)');
+    shade.addColorStop(0.45, 'rgba(240,249,255,0.15)');
+    shade.addColorStop(1, 'rgba(165,243,252,0.28)');
+  } else {
+    shade.addColorStop(0, 'rgba(255,255,255,0.72)');
+    shade.addColorStop(0.3, 'rgba(255,255,255,0.08)');
+    shade.addColorStop(1, 'rgba(15,23,42,0.22)');
+  }
+  ctx.fillStyle = shade;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+  if (state.selectedFinish !== 'm') {
+    ctx.beginPath();
+    ctx.ellipse(cx - r * 0.32, cy - r * 0.36, r * 0.22, r * 0.12, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.fill();
+  }
+  ctx.restore();
+
+  $('sphereStyleLabel').textContent = `${FINISH_LABELS[state.selectedFinish]} • ${PATTERN_LABELS[state.selectedPattern]}`;
+  canvas.classList.remove('pop');
+  void canvas.offsetWidth;
+  canvas.classList.add('pop');
+}
+
+// ============================================================================
+// MOTOR 3D DE LA CÁPSULA (Frasco azulito clarito + Apertura de tapa + Físicas)
+// ============================================================================
+const capsule3D = {
+  initialized: false,
+  scene: null,
+  camera: null,
+  renderer: null,
+  capsuleGroup: null,
+  lidGroup: null,
+  topMesh: null,
+  shadowMesh: null,
+  haloRing: null,
+  sparkles: null,
+  sparklesBasePos: null,
+  balls: [],
+  ballRadius: 0.22,
+  jarInnerRadius: 1.06,
+  jarFloorY: -1.06,
+  jarCeilingY: 0.96,
+
+  dropAnim: {
+    active: false,
+    phase: 'idle', // 'idle' | 'opening' | 'dropping' | 'closing'
+    timer: 0,
+    ballObj: null,
+    jarDip: 0,
+  },
+
+  raycaster: typeof THREE !== 'undefined' ? new THREE.Raycaster() : null,
+  pointerNDC: new THREE.Vector2(),
+  dragPlane: typeof THREE !== 'undefined' ? new THREE.Plane(new THREE.Vector3(0, 0, 1), 0) : null,
+  dragTargetPoint: typeof THREE !== 'undefined' ? new THREE.Vector3() : null,
+
+  mode: 'idle',
+  draggedBall: null,
+  downPos: { x: 0, y: 0 },
+  prevPointer: { x: 0, y: 0 },
+  hasMoved: false,
+  rotVelocity: { x: 0, y: 0 },
+  clock: typeof THREE !== 'undefined' ? new THREE.Clock() : null,
+  elapsed: 0,
+  animFrameId: null,
+};
+
+function createSparkleTexture() {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 32;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+  g.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  g.addColorStop(0.4, 'rgba(186, 230, 253, 0.85)');
+  g.addColorStop(1, 'rgba(186, 230, 253, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+}
+
+function init3DCapsule() {
+  if (capsule3D.initialized || typeof THREE === 'undefined') return;
+
+  const wrapper = $('capsule3dWrapper');
+  const canvas = $('capsule3dCanvas');
+  const width = wrapper.clientWidth || 320;
+  const height = wrapper.clientHeight || 330;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
+  camera.position.set(0, 0.45, 6.6);
+  camera.lookAt(0, 0.05, 0);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xdbeafe, 1.05);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+  keyLight.position.set(4, 7, 6);
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.9);
+  rimLight.position.set(-5, 3, -4);
+  scene.add(rimLight);
+
+  const bottomLight = new THREE.PointLight(0xe0f2fe, 0.75, 10);
+  bottomLight.position.set(0, -2.2, 2.8);
+  scene.add(bottomLight);
+
+  const shadowGeo = new THREE.CircleGeometry(1.45, 48);
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.2 });
+  const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.y = -1.48;
+  scene.add(shadowMesh);
+
+  const haloGeo = new THREE.TorusGeometry(1.28, 0.018, 12, 64);
+  const haloMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.42 });
+  const haloRing = new THREE.Mesh(haloGeo, haloMat);
+  haloRing.rotation.x = Math.PI / 2;
+  haloRing.position.y = -1.44;
+  scene.add(haloRing);
+
+  const capsuleGroup = new THREE.Group();
+  scene.add(capsuleGroup);
+
+  // 1) Silueta estilizada del frasco con LatheGeometry
+  const jarPoints = [
+    new THREE.Vector2(0.01, -1.24),
+    new THREE.Vector2(1.06, -1.24),
+    new THREE.Vector2(1.18, -1.12),
+    new THREE.Vector2(1.20, 0.72),
+    new THREE.Vector2(1.15, 0.92),
+    new THREE.Vector2(1.02, 1.10),
+    new THREE.Vector2(1.04, 1.20),
+  ];
+  const glassGeo = new THREE.LatheGeometry(jarPoints, 56);
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.15,
+    roughness: 0.04,
+    metalness: 0.02,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    reflectivity: 0.95,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const glassBody = new THREE.Mesh(glassGeo, glassMat);
+  capsuleGroup.add(glassBody);
+
+  const edgeRingMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    transparent: true,
+    opacity: 0.48,
+    roughness: 0.12,
+    metalness: 0.2,
+  });
+
+  const bottomRim = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.022, 16, 64), edgeRingMat);
+  bottomRim.rotation.x = Math.PI / 2;
+  bottomRim.position.y = -1.16;
+  capsuleGroup.add(bottomRim);
+
+  const shoulderRim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.018, 16, 64), edgeRingMat);
+  shoulderRim.rotation.x = Math.PI / 2;
+  shoulderRim.position.y = 0.80;
+  capsuleGroup.add(shoulderRim);
+
+  const baseGeo = new THREE.CylinderGeometry(1.14, 1.06, 0.14, 48);
+  const baseMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.42,
+    roughness: 0.08,
+    clearcoat: 1.0,
+  });
+  const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+  baseMesh.position.y = -1.21;
+  capsuleGroup.add(baseMesh);
+
+  // 2) Grupo animado de la Tapa (para abrirse y cerrarse al sellar un recuerdo)
+  const lidGroup = new THREE.Group();
+  capsuleGroup.add(lidGroup);
+
+  const topGeo = new THREE.CylinderGeometry(1.02, 1.08, 0.28, 48);
+  const topMat = new THREE.MeshStandardMaterial({
+    color: 0xa7f3d0,
+    roughness: 0.28,
+    metalness: 0.08,
+  });
+  const topMesh = new THREE.Mesh(topGeo, topMat);
+  topMesh.position.y = 1.28;
+  lidGroup.add(topMesh);
+
+  const sealMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.22, metalness: 0.58 });
+  const sealMesh = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.032, 16, 64), sealMat);
+  sealMesh.rotation.x = Math.PI / 2;
+  sealMesh.position.y = 1.15;
+  lidGroup.add(sealMesh);
+
+  const capButton = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.08, 36), sealMat);
+  capButton.position.y = 1.44;
+  lidGroup.add(capButton);
+
+  // 3) Destellos flotantes alrededor del frasco
+  const sparkleCount = 26;
+  const sparkleGeo = new THREE.BufferGeometry();
+  const positions = new Float32Array(sparkleCount * 3);
+  const basePos = [];
+  for (let i = 0; i < sparkleCount; i++) {
+    const angle = (i / sparkleCount) * Math.PI * 2 + Math.random() * 0.5;
+    const rad = 1.45 + Math.random() * 0.65;
+    const y = -1.1 + Math.random() * 2.6;
+    const x = Math.cos(angle) * rad;
+    const z = Math.sin(angle) * rad;
+    positions[i * 3] = x;
+    positions[i * 3 + 1] = y;
+    positions[i * 3 + 2] = z;
+    basePos.push({ x, y, z, speed: 0.8 + Math.random() * 1.2, phase: Math.random() * Math.PI * 2 });
+  }
+  sparkleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const sparkleMat = new THREE.PointsMaterial({
+    size: 0.14,
+    map: createSparkleTexture(),
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  const sparkles = new THREE.Points(sparkleGeo, sparkleMat);
+  scene.add(sparkles);
+
+  const getClientPos = (e) => {
+    const t = e.touches ? e.touches[0] : (e.changedTouches ? e.changedTouches[0] : e);
+    return { x: t.clientX, y: t.clientY };
+  };
+
+  const updateNDC = (pos) => {
+    const rect = canvas.getBoundingClientRect();
+    capsule3D.pointerNDC.x = ((pos.x - rect.left) / rect.width) * 2 - 1;
+    capsule3D.pointerNDC.y = -((pos.y - rect.top) / rect.height) * 2 + 1;
+  };
+
+  const onDown = (e) => {
+    const pos = getClientPos(e);
+    capsule3D.downPos = pos;
+    capsule3D.prevPointer = pos;
+    capsule3D.hasMoved = false;
+
+    updateNDC(pos);
+    capsule3D.raycaster.setFromCamera(capsule3D.pointerNDC, camera);
+
+    const ballMeshes = capsule3D.balls.map((b) => b.mesh);
+    const hits = capsule3D.raycaster.intersectObjects(ballMeshes, false);
+
+    if (hits.length > 0) {
+      const hitMesh = hits[0].object;
+      const ballObj = capsule3D.balls.find((b) => b.mesh === hitMesh);
+      if (ballObj) {
+        capsule3D.mode = 'dragBall';
+        capsule3D.draggedBall = ballObj;
+        ballObj.pulse = 1.18;
+
+        const worldPos = new THREE.Vector3();
+        hitMesh.getWorldPosition(worldPos);
+        const camDir = new THREE.Vector3();
+        camera.getWorldDirection(camDir);
+        capsule3D.dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), worldPos);
+        return;
+      }
+    }
+
+    capsule3D.mode = 'rotateJar';
+  };
+
+  const onMove = (e) => {
+    if (capsule3D.mode === 'idle') return;
+    const pos = getClientPos(e);
+    const dx = pos.x - capsule3D.prevPointer.x;
+    const dy = pos.y - capsule3D.prevPointer.y;
+
+    const totalDist = Math.hypot(pos.x - capsule3D.downPos.x, pos.y - capsule3D.downPos.y);
+    if (totalDist > 6) capsule3D.hasMoved = true;
+
+    if (capsule3D.mode === 'dragBall' && capsule3D.draggedBall) {
+      updateNDC(pos);
+      capsule3D.raycaster.setFromCamera(capsule3D.pointerNDC, camera);
+      if (capsule3D.raycaster.ray.intersectPlane(capsule3D.dragPlane, capsule3D.dragTargetPoint)) {
+        const localTarget = capsuleGroup.worldToLocal(capsule3D.dragTargetPoint.clone());
+        const b = capsule3D.draggedBall;
+
+        const R = capsule3D.ballRadius;
+        const maxR = capsule3D.jarInnerRadius - R;
+        const r = Math.hypot(localTarget.x, localTarget.z);
+        if (r > maxR) {
+          localTarget.x = (localTarget.x / r) * maxR;
+          localTarget.z = (localTarget.z / r) * maxR;
+        }
+        localTarget.y = Math.max(capsule3D.jarFloorY + R, Math.min(capsule3D.jarCeilingY - R, localTarget.y));
+
+        b.vel.set(
+          (localTarget.x - b.mesh.position.x) * 0.45,
+          (localTarget.y - b.mesh.position.y) * 0.45,
+          (localTarget.z - b.mesh.position.z) * 0.45
+        );
+        b.mesh.position.copy(localTarget);
+      }
+    } else if (capsule3D.mode === 'rotateJar') {
+      capsule3D.rotVelocity.y = dx * 0.009;
+      capsule3D.rotVelocity.x = dy * 0.0065;
+
+      capsuleGroup.rotation.y += capsule3D.rotVelocity.y;
+      capsuleGroup.rotation.x = Math.max(-0.55, Math.min(0.55, capsuleGroup.rotation.x + capsule3D.rotVelocity.x));
+
+      capsule3D.balls.forEach((b) => {
+        const p = b.mesh.position;
+        b.vel.x += capsule3D.rotVelocity.y * p.z * 0.14;
+        b.vel.z -= capsule3D.rotVelocity.y * p.x * 0.14;
+        b.vel.y -= capsule3D.rotVelocity.x * p.z * 0.1;
+      });
+    }
+
+    capsule3D.prevPointer = pos;
+  };
+
+  const onUp = () => {
+    if (capsule3D.mode === 'dragBall' && capsule3D.draggedBall && !capsule3D.hasMoved) {
+      capsule3D.draggedBall.pulse = 1.28;
+      openInspectBallModal(capsule3D.draggedBall.meta);
+    }
+    capsule3D.mode = 'idle';
+    capsule3D.draggedBall = null;
+  };
+
+  wrapper.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+
+  wrapper.addEventListener('touchstart', onDown, { passive: true });
+  wrapper.addEventListener('touchmove', onMove, { passive: true });
+  window.addEventListener('touchend', onUp);
+
+  window.addEventListener('resize', () => {
+    if (!capsule3D.initialized) return;
+    const w = wrapper.clientWidth || 320;
+    const h = wrapper.clientHeight || 330;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+
+  capsule3D.scene = scene;
+  capsule3D.camera = camera;
+  capsule3D.renderer = renderer;
+  capsule3D.capsuleGroup = capsuleGroup;
+  capsule3D.lidGroup = lidGroup;
+  capsule3D.topMesh = topMesh;
+  capsule3D.shadowMesh = shadowMesh;
+  capsule3D.haloRing = haloRing;
+  capsule3D.sparkles = sparkles;
+  capsule3D.sparklesBasePos = basePos;
+  capsule3D.initialized = true;
+
+  animate3D();
+}
+
+function createBallObject(item, serverMsg, data, position, inPhysics = true) {
+  const R = capsule3D.ballRadius;
+  const sphereGeo = new THREE.SphereGeometry(R, 32, 32);
+  const style = parseBallStyle(item.color);
+
+  const meta = {
+    color: style.color,
+    finish: style.finish,
+    pattern: style.pattern,
+    categoria: (serverMsg && serverMsg.categoria) || item.categoria || 'Recuerdo',
+    autor: (serverMsg && serverMsg.autor) || null,
+    mensaje: (serverMsg && serverMsg.mensaje) || null,
+    desbloqueada: Boolean(data.desbloqueada),
+    esDueno: Boolean(data.es_dueno),
+    id_mensaje: serverMsg ? serverMsg.id_mensaje : null,
+    token_borrado: null,
+  };
+
+  const misTokens = getSentMessageTokens(state.capsuleId);
+  if (serverMsg) {
+    const myLocalMsg = misTokens.find((t) => t.id_mensaje === serverMsg.id_mensaje);
+    if (myLocalMsg) meta.token_borrado = myLocalMsg.token_borrado;
+  }
+
+  const mat = buildBallMaterial(style);
+  const mesh = new THREE.Mesh(sphereGeo, mat);
+  mesh.position.copy(position);
+  mesh.rotation.y = Math.random() * Math.PI * 2;
+  capsule3D.capsuleGroup.add(mesh);
+
+  return {
+    mesh,
+    meta,
+    pulse: inPhysics ? 0.5 : 0.2,
+    inPhysics,
+    enteredJar: position.y <= capsule3D.jarCeilingY - R,
+    vel: new THREE.Vector3(
+      (Math.random() - 0.5) * 0.008,
+      inPhysics ? -0.006 : 0,
+      (Math.random() - 0.5) * 0.008
+    ),
+  };
+}
+
+function triggerNewBallDropAnimation(item, serverMsg, data) {
+  if (!capsule3D.initialized) return;
+  const startPos = new THREE.Vector3(0, 2.35, 0);
+  const ballObj = createBallObject(item, serverMsg, data, startPos, false);
+  capsule3D.balls.push(ballObj);
+
+  capsule3D.dropAnim = {
+    active: true,
+    phase: 'opening',
+    timer: 0,
+    ballObj,
+    jarDip: 0,
+  };
+}
+
+function shake3DJar() {
+  if (!capsule3D.initialized) return;
+  capsule3D.rotVelocity.y += (Math.random() > 0.5 ? 1 : -1) * 0.14;
+  capsule3D.balls.forEach((b) => {
+    if (!b.inPhysics) return;
+    b.vel.x += (Math.random() - 0.5) * 0.16;
+    b.vel.y += 0.09 + Math.random() * 0.12;
+    b.vel.z += (Math.random() - 0.5) * 0.16;
+    b.pulse = 1.15;
+  });
+}
+
+function sync3DObjects(data, theme = 'crema', options = {}) {
+  init3DCapsule();
+  if (!capsule3D.initialized) return;
+
+  const lidColors = { crema: 0xa7f3d0, lavanda: 0xc4b5fd, durazno: 0xfecdd3 };
+  if (capsule3D.topMesh) {
+    capsule3D.topMesh.material.color.setHex(lidColors[theme] || 0xa7f3d0);
+  }
+
+  const esferas = data.esferas || [];
+  const mensajesServidor = data.mensajes || [];
+
+  // Si acabamos de sellar una nueva bolita, NO reiniciamos las que ya están abajo
+  if (options.animateNewBall && capsule3D.balls.length > 0 && esferas.length > 0) {
+    const lastIdx = esferas.length - 1;
+    triggerNewBallDropAnimation(esferas[lastIdx], mensajesServidor[lastIdx] || null, data);
+    return;
+  }
+
+  capsule3D.balls.forEach((b) => capsule3D.capsuleGroup.remove(b.mesh));
+  capsule3D.balls = [];
+
+  esferas.slice(0, 32).forEach((item, idx) => {
+    const angle = idx * 2.39996;
+    const dist = Math.min(0.68, 0.18 + (idx % 4) * 0.16);
+    const pos = new THREE.Vector3(
+      Math.cos(angle) * dist,
+      -0.78 + Math.floor(idx / 5) * 0.34,
+      Math.sin(angle) * dist
+    );
+    const ballObj = createBallObject(item, mensajesServidor[idx] || null, data, pos, true);
+    capsule3D.balls.push(ballObj);
+  });
+}
+
+function animate3D() {
+  capsule3D.animFrameId = requestAnimationFrame(animate3D);
+  if (!capsule3D.capsuleGroup) return;
+
+  const dt = capsule3D.clock ? Math.min(capsule3D.clock.getDelta(), 0.05) : 0.016;
+  capsule3D.elapsed += dt;
+  const t = capsule3D.elapsed;
+
+  // Secuencia de apertura de tapa y entrada de la nueva bolita
+  const da = capsule3D.dropAnim;
+  if (da.active && capsule3D.lidGroup && da.ballObj) {
+    da.timer += dt;
+    if (da.phase === 'opening') {
+      const p = Math.min(1, da.timer / 0.42);
+      const ease = 1 - Math.pow(1 - p, 3);
+      capsule3D.lidGroup.position.y = ease * 0.78;
+      capsule3D.lidGroup.rotation.z = -ease * 0.38;
+      da.ballObj.mesh.position.y = 2.35 - ease * 0.25;
+      if (p >= 1) {
+        da.phase = 'dropping';
+        da.timer = 0;
+        da.ballObj.inPhysics = true;
+        da.ballObj.vel.set((Math.random() - 0.5) * 0.015, -0.045, (Math.random() - 0.5) * 0.015);
+      }
+    } else if (da.phase === 'dropping') {
+      if (da.ballObj.mesh.position.y <= 0.72 || da.timer > 0.7) {
+        da.phase = 'closing';
+        da.timer = 0;
+      }
+    } else if (da.phase === 'closing') {
+      const p = Math.min(1, da.timer / 0.38);
+      const ease = 1 - Math.pow(1 - p, 3);
+      capsule3D.lidGroup.position.y = (1 - ease) * 0.78;
+      capsule3D.lidGroup.rotation.z = -(1 - ease) * 0.38;
+      if (p >= 1) {
+        capsule3D.lidGroup.position.y = 0;
+        capsule3D.lidGroup.rotation.z = 0;
+        da.active = false;
+        da.phase = 'idle';
+        da.jarDip = -0.055; // Pequeño rebote al sellar la tapa
+      }
+    }
+  }
+
+  da.jarDip *= 0.84;
+
+  // Levitación suave del frasco y pulso del aro luminoso
+  const bob = Math.sin(t * 1.6) * 0.035 + da.jarDip;
+  capsule3D.capsuleGroup.position.y = bob;
+  if (capsule3D.shadowMesh) {
+    const s = 1 - bob * 0.8;
+    capsule3D.shadowMesh.scale.set(s, s, 1);
+  }
+  if (capsule3D.haloRing) {
+    const hs = 1 + Math.sin(t * 2.2) * 0.03;
+    capsule3D.haloRing.scale.set(hs, hs, 1);
+  }
+
+  if (capsule3D.sparkles && capsule3D.sparklesBasePos) {
+    const posAttr = capsule3D.sparkles.geometry.attributes.position;
+    for (let i = 0; i < capsule3D.sparklesBasePos.length; i++) {
+      const bp = capsule3D.sparklesBasePos[i];
+      posAttr.setY(i, bp.y + Math.sin(t * bp.speed + bp.phase) * 0.12);
+    }
+    posAttr.needsUpdate = true;
+    capsule3D.sparkles.rotation.y = t * 0.08;
+  }
+
+  if (capsule3D.mode !== 'rotateJar') {
+    capsule3D.capsuleGroup.rotation.y += capsule3D.rotVelocity.y + 0.002;
+    capsule3D.capsuleGroup.rotation.x += capsule3D.rotVelocity.x;
+    capsule3D.rotVelocity.x *= 0.9;
+    capsule3D.rotVelocity.y *= 0.92;
+    capsule3D.capsuleGroup.rotation.x *= 0.94;
+  }
+
+  const balls = capsule3D.balls;
+  const R = capsule3D.ballRadius;
+  const maxR = capsule3D.jarInnerRadius - R;
+  const floorY = capsule3D.jarFloorY + R;
+  const ceilingY = capsule3D.jarCeilingY - R;
+
+  const tiltX = capsule3D.capsuleGroup.rotation.x;
+  const gy = -0.003 * Math.cos(tiltX);
+  const gz = 0.003 * Math.sin(tiltX);
+
+  for (let i = 0; i < balls.length; i++) {
+    const b = balls[i];
+
+    if (b.pulse !== undefined) {
+      b.pulse += (1 - b.pulse) * 0.16;
+      b.mesh.scale.setScalar(b.pulse);
+    }
+
+    if (!b.inPhysics || b === capsule3D.draggedBall) continue;
+
+    const p = b.mesh.position;
+
+    b.vel.y += gy;
+    b.vel.z += gz;
+
+    p.add(b.vel);
+    b.vel.multiplyScalar(0.965);
+
+    b.mesh.rotation.x += b.vel.z * 2.2;
+    b.mesh.rotation.z -= b.vel.x * 2.2;
+
+    if (p.y <= ceilingY) {
+      b.enteredJar = true;
+    }
+
+    if (p.y < floorY) {
+      p.y = floorY;
+      b.vel.y *= -0.35;
+      b.vel.x *= 0.9;
+      b.vel.z *= 0.9;
+    }
+
+    if (b.enteredJar && p.y > ceilingY) {
+      p.y = ceilingY;
+      b.vel.y *= -0.4;
+    }
+
+    const distXZ = Math.sqrt(p.x * p.x + p.z * p.z);
+    if (distXZ > maxR) {
+      const nx = p.x / distXZ;
+      const nz = p.z / distXZ;
+      p.x = nx * maxR;
+      p.z = nz * maxR;
+      const dot = b.vel.x * nx + b.vel.z * nz;
+      if (dot > 0) {
+        b.vel.x -= 1.35 * dot * nx;
+        b.vel.z -= 1.35 * dot * nz;
+      }
+    }
+  }
+
+  // Colisiones independientes entre pelotitas (3 pasadas)
+  const minDist = R * 2;
+  const minDistSq = minDist * minDist;
+
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        const a = balls[i];
+        const b = balls[j];
+        if (!a.inPhysics || !b.inPhysics) continue;
+
+        const dx = b.mesh.position.x - a.mesh.position.x;
+        const dy = b.mesh.position.y - a.mesh.position.y;
+        const dz = b.mesh.position.z - a.mesh.position.z;
+        const dSq = dx * dx + dy * dy + dz * dz;
+
+        if (dSq > 0.00001 && dSq < minDistSq) {
+          const d = Math.sqrt(dSq);
+          const overlap = minDist - d;
+          const nx = dx / d;
+          const ny = dy / d;
+          const nz = dz / d;
+
+          const aDragged = a === capsule3D.draggedBall;
+          const bDragged = b === capsule3D.draggedBall;
+
+          if (aDragged) {
+            b.mesh.position.x += nx * overlap;
+            b.mesh.position.y += ny * overlap;
+            b.mesh.position.z += nz * overlap;
+          } else if (bDragged) {
+            a.mesh.position.x -= nx * overlap;
+            a.mesh.position.y -= ny * overlap;
+            a.mesh.position.z -= nz * overlap;
+          } else {
+            const half = overlap * 0.5;
+            a.mesh.position.x -= nx * half;
+            a.mesh.position.y -= ny * half;
+            a.mesh.position.z -= nz * half;
+            b.mesh.position.x += nx * half;
+            b.mesh.position.y += ny * half;
+            b.mesh.position.z += nz * half;
+          }
+
+          const rvx = b.vel.x - a.vel.x;
+          const rvy = b.vel.y - a.vel.y;
+          const rvz = b.vel.z - a.vel.z;
+          const velAlongNormal = rvx * nx + rvy * ny + rvz * nz;
+
+          if (velAlongNormal < 0) {
+            const impulse = -(1 + 0.38) * velAlongNormal * 0.5;
+            if (!aDragged) {
+              a.vel.x -= impulse * nx;
+              a.vel.y -= impulse * ny;
+              a.vel.z -= impulse * nz;
+            }
+            if (!bDragged) {
+              b.vel.x += impulse * nx;
+              b.vel.y += impulse * ny;
+              b.vel.z += impulse * nz;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  capsule3D.renderer.render(capsule3D.scene, capsule3D.camera);
+}
+
+// ============================================================================
+// MODAL DE INSPECCIÓN AL TOCAR UNA PELOTITA
+// ============================================================================
+function openInspectBallModal(meta) {
+  if (!meta) return;
+
+  $('inspectColorDot').style.background = meta.color;
+  $('inspectCategory').textContent = meta.categoria;
+
+  if (meta.autor) {
+    $('inspectAuthorName').textContent = `De ${meta.autor}`;
+  } else {
+    $('inspectAuthorName').textContent = 'Recuerdo sellado';
+  }
+
+  if (meta.desbloqueada && meta.mensaje) {
+    $('inspectMessageText').textContent = meta.mensaje;
+    $('inspectMessageText').classList.remove('locked');
+  } else if (meta.esDueno) {
+    $('inspectMessageText').textContent = 'Mensaje sellado hasta el 1 de enero de 2027 a medianoche.';
+    $('inspectMessageText').classList.add('locked');
+  } else {
+    $('inspectMessageText').textContent = 'Este recuerdo es secreto hasta el 1 de enero de 2027.';
+    $('inspectMessageText').classList.add('locked');
+  }
+
+  const deleteWrap = $('inspectDeleteWrap');
+  if (meta.token_borrado && !meta.desbloqueada) {
+    deleteWrap.classList.remove('hidden');
+    $('btnInspectDelete').onclick = async () => {
+      closeModal('modalInspectBall');
+      await handleDeleteMessage(meta.id_mensaje, meta.token_borrado);
+    };
+  } else {
+    deleteWrap.classList.add('hidden');
+  }
+
+  openModal('modalInspectBall');
+}
+
+// ============================================================================
+// INICIALIZACIÓN
+// ============================================================================
+document.addEventListener('DOMContentLoaded', () => {
+  if (state.isDemoMode) {
+    $('demoModeNotice').classList.remove('hidden');
+  }
+
+  initDonationSection();
+  bindEvents();
+  updateSpherePreview();
+  routeFromUrl();
+});
+
+function initDonationSection() {
+  $('donateBankName').textContent = DONATION_CONFIG.banco;
+  $('donateOwnerName').textContent = `Titular: ${DONATION_CONFIG.titular}`;
+  $('donateClabeNumber').textContent = DONATION_CONFIG.clabe;
+
+  if (DONATION_CONFIG.paypalUrl) {
+    $('linkPaypal').href = DONATION_CONFIG.paypalUrl;
+    $('linkPaypal').classList.remove('hidden');
+  }
+  if (DONATION_CONFIG.mercadoPagoUrl) {
+    $('linkMercadoPago').href = DONATION_CONFIG.mercadoPagoUrl;
+    $('linkMercadoPago').classList.remove('hidden');
+  }
+}
+
+function routeFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const capsuleId = params.get('c');
+
+  if (capsuleId) {
+    state.capsuleId = capsuleId.trim();
+    showView('viewCapsule');
+    loadCapsule(state.capsuleId);
+  } else {
+    applyTheme('crema');
+    showView('viewCreate');
+  }
+}
+
+function showView(viewId) {
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  $(viewId).classList.add('active');
+}
+
+function normalizeTheme(theme) {
+  const map = {
+    midnight: 'crema',
+    aurora: 'lavanda',
+    rose: 'durazno',
+    crema: 'crema',
+    lavanda: 'lavanda',
+    durazno: 'durazno',
+  };
+  return map[theme] || 'crema';
+}
+
+function applyTheme(theme) {
+  const safeTheme = normalizeTheme(theme);
+  document.body.classList.remove('theme-crema', 'theme-lavanda', 'theme-durazno');
+  document.body.classList.add(`theme-${safeTheme}`);
+  return safeTheme;
+}
+
+// ==========================================================================
+// EVENTOS DE INTERFAZ
+// ==========================================================================
+function bindEvents() {
+  $('themeSelector').addEventListener('click', (e) => {
+    const btn = e.target.closest('.theme-chip');
+    if (!btn) return;
+    document.querySelectorAll('.theme-chip').forEach((c) => c.classList.remove('active'));
+    btn.classList.add('active');
+    state.selectedTheme = btn.dataset.theme;
+    applyTheme(state.selectedTheme);
+  });
+
+  $('formCreateCapsule').addEventListener('submit', handleCreateCapsule);
+  $('btnLeaveMessage').addEventListener('click', () => {
+    updateSpherePreview();
+    openModal('modalLeaveMsg');
+  });
+
+  if ($('btnShakeJar')) {
+    $('btnShakeJar').addEventListener('click', (e) => {
+      e.stopPropagation();
+      shake3DJar();
+    });
+  }
+
+  $('categorySelector').addEventListener('click', (e) => {
+    const btn = e.target.closest('.cat-chip');
+    if (!btn) return;
+    document.querySelectorAll('.cat-chip').forEach((c) => c.classList.remove('active'));
+    btn.classList.add('active');
+    state.selectedCategory = btn.dataset.cat;
+  });
+
+  $('orbColorSelector').addEventListener('click', (e) => {
+    const dot = e.target.closest('.color-dot[data-color]');
+    if (!dot) return;
+    document.querySelectorAll('.color-dot').forEach((d) => d.classList.remove('active'));
+    dot.classList.add('active');
+    state.selectedColor = dot.dataset.color;
+    updateSpherePreview();
+  });
+
+  $('inputCustomColor').addEventListener('input', (e) => {
+    document.querySelectorAll('.color-dot').forEach((d) => d.classList.remove('active'));
+    e.target.closest('.color-picker-dot').classList.add('active');
+    state.selectedColor = e.target.value;
+    updateSpherePreview();
+  });
+
+  $('finishSelector').addEventListener('click', (e) => {
+    const btn = e.target.closest('.mini-chip');
+    if (!btn) return;
+    document.querySelectorAll('#finishSelector .mini-chip').forEach((c) => c.classList.remove('active'));
+    btn.classList.add('active');
+    state.selectedFinish = btn.dataset.finish;
+    updateSpherePreview();
+  });
+
+  $('patternSelector').addEventListener('click', (e) => {
+    const btn = e.target.closest('.mini-chip');
+    if (!btn) return;
+    document.querySelectorAll('#patternSelector .mini-chip').forEach((c) => c.classList.remove('active'));
+    btn.classList.add('active');
+    state.selectedPattern = btn.dataset.pattern;
+    updateSpherePreview();
+  });
+
+  $('inputMsgText').addEventListener('input', (e) => {
+    $('charCount').textContent = e.target.value.length;
+  });
+
+  $('formLeaveMessage').addEventListener('submit', handleLeaveMessage);
+
+  $('btnCopySecretCode').addEventListener('click', () => {
+    copyText($('createdSecretCode').textContent, 'Código secreto copiado');
+  });
+
+  $('btnGoToCreatedCapsule').addEventListener('click', () => {
+    closeModal('modalCreatedSuccess');
+    const url = `${window.location.pathname}?c=${state.capsuleId}`;
+    window.history.pushState({}, '', url);
+    showView('viewCapsule');
+    loadCapsule(state.capsuleId);
+  });
+
+  $('btnShareCapsule').addEventListener('click', handleShareCapsule);
+  $('btnDownloadStoryCard').addEventListener('click', handleGenerateStoryCard);
+
+  $('btnOpenOwnerLogin').addEventListener('click', () => {
+    if (state.capsuleId) {
+      $('inputLoginCapsuleId').value = state.capsuleId;
+    }
+    openModal('modalOwnerLogin');
+  });
+
+  $('formOwnerLogin').addEventListener('submit', handleOwnerLogin);
+
+  $('btnOpenDonation').addEventListener('click', () => openModal('modalDonation'));
+  $('btnCopyClabe').addEventListener('click', () => {
+    const cleanClabe = DONATION_CONFIG.clabe.replace(/\s+/g, '');
+    copyText(cleanClabe, 'CLABE copiada al portapapeles');
+  });
+
+  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+  });
+
+  document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeModal(backdrop.id);
+    });
+  });
+}
+
+// ============================================================================
+// LÓGICA DE DATOS (API GOOGLE APPS SCRIPT + FALLBACK LOCAL DEMO)
+// ============================================================================
+async function apiCall(action, payload = {}) {
+  if (state.isDemoMode) {
+    return demoBackend(action, payload);
+  }
+
+  const isGet = action === 'getCapsule';
+  if (isGet) {
+    const qs = new URLSearchParams({ action, ...payload }).toString();
+    const res = await fetch(`${APPS_SCRIPT_URL}?${qs}`);
+    return res.json();
+  }
+
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  return res.json();
+}
+
+async function handleCreateCapsule(e) {
+  e.preventDefault();
+  const nombre = $('inputOwnerName').value.trim();
+  if (!nombre) return;
+
+  const btn = $('btnCreateSubmit');
+  btn.disabled = true;
+  btn.textContent = 'Creando tu cápsula...';
+
+  try {
+    const data = await apiCall('createCapsule', {
+      nombre_dueno: nombre,
+      tema: state.selectedTheme,
+      fecha_desbloqueo: DEFAULT_UNLOCK_ISO,
+    });
+
+    if (!data.ok) throw new Error(data.error || 'No se pudo crear la cápsula');
+
+    saveOwnerCodeLocal(data.id_capsula, data.codigo_dueno);
+    state.capsuleId = data.id_capsula;
+
+    $('createdSecretCode').textContent = data.codigo_dueno;
+    openModal('modalCreatedSuccess');
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<span>Crear mi cápsula gratis</span><span class="btn-arrow">→</span>';
+  }
+}
+
+async function loadCapsule(capsuleId, options = {}) {
+  const ownerCode = getOwnerCodeLocal(capsuleId) || '';
+
+  try {
+    const data = await apiCall('getCapsule', {
+      id_capsula: capsuleId,
+      codigo_dueno: ownerCode,
+    });
+
+    if (!data.ok) {
+      showToast('No encontramos esa cápsula. Verifica el enlace.');
+      showView('viewCreate');
+      return;
+    }
+
+    state.capsule = data;
+    renderCapsule(data, options);
+  } catch (err) {
+    showToast('Error al cargar la cápsula.');
+  }
+}
+
+async function handleLeaveMessage(e) {
+  e.preventDefault();
+  const texto = $('inputMsgText').value.trim();
+  const autor = $('inputMsgAuthor').value.trim();
+  if (!texto || !autor) return;
+
+  const btn = $('btnSendMsgSubmit');
+  btn.disabled = true;
+  btn.textContent = 'Sellando...';
+
+  const encodedColor = encodeBallStyle();
+
+  try {
+    const res = await apiCall('addMessage', {
+      id_capsula: state.capsuleId,
+      autor,
+      categoria: state.selectedCategory,
+      color: encodedColor,
+      mensaje: texto,
+    });
+
+    if (!res.ok) throw new Error(res.error || 'No se pudo guardar');
+
+    saveSentMessageToken(
+      state.capsuleId,
+      res.id_mensaje,
+      res.token_borrado,
+      autor,
+      state.selectedCategory,
+      encodedColor
+    );
+
+    $('formLeaveMessage').reset();
+    $('charCount').textContent = '0';
+    closeModal('modalLeaveMsg');
+    showToast('Tu recuerdo quedó sellado en la cápsula.');
+    await loadCapsule(state.capsuleId, { animateNewBall: true });
+  } catch (err) {
+    showToast(`Error: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sellar en la cápsula';
+  }
+}
+
+async function handleDeleteMessage(idMensaje, tokenBorrado) {
+  try {
+    const res = await apiCall('deleteMessage', {
+      id_capsula: state.capsuleId,
+      id_mensaje: idMensaje,
+      token_borrado: tokenBorrado,
+    });
+
+    if (!res.ok) throw new Error(res.error || 'No se pudo borrar');
+
+    removeSentMessageToken(state.capsuleId, idMensaje);
+    showToast('Tu recuerdo fue eliminado.');
+    await loadCapsule(state.capsuleId);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function handleOwnerLogin(e) {
+  e.preventDefault();
+  const id = $('inputLoginCapsuleId').value.trim();
+  const code = $('inputLoginOwnerCode').value.trim().toUpperCase();
+  if (!id || !code) return;
+
+  saveOwnerCodeLocal(id, code);
+  closeModal('modalOwnerLogin');
+  state.capsuleId = id;
+  window.history.pushState({}, '', `?c=${id}`);
+  showView('viewCapsule');
+  loadCapsule(id);
+}
+
+// ============================================================================
+// RENDERIZADO DE LA CÁPSULA
+// ============================================================================
+function renderCapsule(data, options = {}) {
+  const activeTheme = applyTheme(data.tema);
+
+  $('capsuleTitle').textContent = `Cápsula de ${data.nombre_dueno}`;
+  $('msgCountNumber').textContent = data.total_mensajes || 0;
+
+  const isUnlocked = Boolean(data.desbloqueada);
+  const isOwner = Boolean(data.es_dueno);
+
+  $('ownerModeBadge').classList.toggle('hidden', !isOwner);
+  $('capsuleStatusBadge').textContent = isUnlocked
+    ? 'Cápsula abierta'
+    : 'Sellada hasta el 1 de enero';
+
+  $('capsuleSubtitle').textContent = isUnlocked
+    ? 'Llegó el 2027. Toca cada pelotita para leer el recuerdo.'
+    : `Deja un mensaje secreto para ${data.nombre_dueno}. Se abrirá en Año Nuevo.`;
+
+  startCountdown(data.fecha_desbloqueo, isUnlocked);
+  sync3DObjects(data, activeTheme, options);
+}
+
+function startCountdown(targetIso, alreadyUnlocked) {
+  if (state.countdownTimer) clearInterval(state.countdownTimer);
+
+  const update = () => {
+    const diff = new Date(targetIso).getTime() - Date.now();
+    if (diff <= 0 || alreadyUnlocked) {
+      $('cdDays').textContent = '00';
+      $('cdHours').textContent = '00';
+      $('cdMins').textContent = '00';
+      $('cdSecs').textContent = '00';
+      clearInterval(state.countdownTimer);
+      return;
+    }
+
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+    const mins = Math.floor((diff / (1000 * 60)) % 60);
+    const secs = Math.floor((diff / 1000) % 60);
+
+    $('cdDays').textContent = String(days).padStart(2, '0');
+    $('cdHours').textContent = String(hours).padStart(2, '0');
+    $('cdMins').textContent = String(mins).padStart(2, '0');
+    $('cdSecs').textContent = String(secs).padStart(2, '0');
+  };
+
+  update();
+  state.countdownTimer = setInterval(update, 1000);
+}
+
+// ============================================================================
+// COMPARTIR & GENERADOR DE TARJETA PARA STORIES (ESTILO PASTEL CLARO)
+// ============================================================================
+async function handleShareCapsule() {
+  const shareUrl = `${window.location.origin}${window.location.pathname}?c=${state.capsuleId}`;
+  const shareText = 'Déjame una predicción, anécdota o reto en mi Cápsula 2027. Se abre el 1 de enero.';
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Cápsula 2027', text: shareText, url: shareUrl });
+      return;
+    } catch (_) {}
+  }
+  copyText(shareUrl, 'Enlace copiado. Pégalo en tus Stories o WhatsApp');
+}
+
+function handleGenerateStoryCard() {
+  if (!state.capsule) return;
+  const canvas = $('storyCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
+  grad.addColorStop(0, '#fbf9f5');
+  grad.addColorStop(0.5, '#f2f7f4');
+  grad.addColorStop(1, '#fdf2f4');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  const rad = ctx.createRadialGradient(540, 820, 40, 540, 820, 480);
+  rad.addColorStop(0, 'rgba(167, 243, 208, 0.55)');
+  rad.addColorStop(1, 'rgba(167, 243, 208, 0)');
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#065f46';
+  ctx.font = 'bold 38px Outfit, sans-serif';
+  ctx.fillText('CÁPSULA DEL TIEMPO 2027', 540, 320);
+
+  ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 84px Outfit, sans-serif';
+  ctx.fillText(`Cápsula de ${state.capsule.nombre_dueno}`, 540, 470);
+
+  ctx.beginPath();
+  ctx.arc(540, 860, 220, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#6ee7b7';
+  ctx.stroke();
+
+  ctx.fillStyle = '#065f46';
+  ctx.font = 'bold 140px Outfit, sans-serif';
+  ctx.fillText(`${state.capsule.total_mensajes || 0}`, 540, 880);
+
+  ctx.fillStyle = '#526071';
+  ctx.font = '500 36px Plus Jakarta Sans, sans-serif';
+  ctx.fillText('recuerdos sellados', 540, 955);
+
+  ctx.fillStyle = '#526071';
+  ctx.font = '500 40px Plus Jakarta Sans, sans-serif';
+  ctx.fillText('Déjame una predicción, anécdota o reto.', 540, 1260);
+  ctx.fillText('Se abre el 1 de enero a medianoche.', 540, 1325);
+
+  ctx.strokeStyle = 'rgba(30, 41, 59, 0.16)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(220, 1460, 640, 130);
+  ctx.fillStyle = '#1e293b';
+  ctx.font = '600 32px Plus Jakarta Sans, sans-serif';
+  ctx.fillText('AGREGA AQUÍ TU STICKER DE ENLACE', 540, 1538);
+
+  const link = document.createElement('a');
+  link.download = `capsula-2027-${state.capsule.nombre_dueno.toLowerCase()}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+  showToast('Tarjeta 9:16 descargada para tus Stories');
+}
+
+// ============================================================================
+// UTILIDADES & ALMACENAMIENTO LOCAL
+// ============================================================================
+function openModal(id) { $(id).classList.add('open'); }
+function closeModal(id) { $(id).classList.remove('open'); }
+
+function showToast(msg) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  $('toastContainer').appendChild(el);
+  setTimeout(() => el.remove(), 3400);
+}
+
+function copyText(text, successMsg) {
+  navigator.clipboard.writeText(text).then(() => showToast(successMsg));
+}
+
+function saveOwnerCodeLocal(id, code) {
+  const map = JSON.parse(localStorage.getItem('c2027_owners') || '{}');
+  map[id] = code;
+  localStorage.setItem('c2027_owners', JSON.stringify(map));
+}
+
+function getOwnerCodeLocal(id) {
+  const map = JSON.parse(localStorage.getItem('c2027_owners') || '{}');
+  return map[id] || '';
+}
+
+function saveSentMessageToken(capsuleId, idMensaje, token, autor, categoria, color) {
+  const key = `c2027_sent_${capsuleId}`;
+  const list = JSON.parse(localStorage.getItem(key) || '[]');
+  list.push({ id_mensaje: idMensaje, token_borrado: token, autor, categoria, color });
+  localStorage.setItem(key, JSON.stringify(list));
+}
+
+function getSentMessageTokens(capsuleId) {
+  return JSON.parse(localStorage.getItem(`c2027_sent_${capsuleId}`) || '[]');
+}
+
+function removeSentMessageToken(capsuleId, idMensaje) {
+  const key = `c2027_sent_${capsuleId}`;
+  const list = getSentMessageTokens(capsuleId).filter((m) => m.id_mensaje !== idMensaje);
+  localStorage.setItem(key, JSON.stringify(list));
+}
+
+// ============================================================================
+// BACKEND SIMULADO PARA MODO DEMO (localStorage)
+// ============================================================================
+function demoBackend(action, payload) {
+  const db = JSON.parse(localStorage.getItem('c2027_demo_db') || '{"capsules":{},"messages":[]}');
+  const save = () => localStorage.setItem('c2027_demo_db', JSON.stringify(db));
+
+  if (action === 'createCapsule') {
+    const id = Math.random().toString(36).substring(2, 8);
+    const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+    db.capsules[id] = {
+      id_capsula: id,
+      nombre_dueno: payload.nombre_dueno,
+      codigo_dueno: code,
+      tema: payload.tema || 'crema',
+      fecha_desbloqueo: payload.fecha_desbloqueo || DEFAULT_UNLOCK_ISO,
+    };
+    save();
+    return { ok: true, id_capsula: id, codigo_dueno: code };
+  }
+
+  if (action === 'getCapsule') {
+    const cap = db.capsules[payload.id_capsula];
+    if (!cap) return { ok: false, error: 'No encontrada' };
+    const msgs = db.messages.filter((m) => m.id_capsula === cap.id_capsula);
+    const esDueno = payload.codigo_dueno && payload.codigo_dueno === cap.codigo_dueno;
+    const desbloqueada = Date.now() >= new Date(cap.fecha_desbloqueo).getTime();
+
+    return {
+      ok: true,
+      id_capsula: cap.id_capsula,
+      nombre_dueno: cap.nombre_dueno,
+      tema: cap.tema,
+      fecha_desbloqueo: cap.fecha_desbloqueo,
+      desbloqueada,
+      es_dueno: Boolean(esDueno),
+      total_mensajes: msgs.length,
+      esferas: msgs.map((m) => ({ color: m.color, categoria: m.categoria })),
+      mensajes:
+        desbloqueada || esDueno
+          ? msgs.map((m) => ({
+              id_mensaje: m.id_mensaje,
+              autor: m.autor,
+              categoria: m.categoria,
+              color: m.color,
+              mensaje: desbloqueada ? m.mensaje : null,
+            }))
+          : [],
+    };
+  }
+
+  if (action === 'addMessage') {
+    const id_mensaje = `m_${Date.now()}`;
+    const token_borrado = Math.random().toString(36).substring(2, 12);
+    db.messages.push({
+      id_mensaje,
+      id_capsula: payload.id_capsula,
+      autor: payload.autor,
+      categoria: payload.categoria,
+      color: payload.color,
+      mensaje: payload.mensaje,
+      token_borrado,
+      fecha_creacion: new Date().toISOString(),
+    });
+    save();
+    return { ok: true, id_mensaje, token_borrado };
+  }
+
+  if (action === 'deleteMessage') {
+    db.messages = db.messages.filter(
+      (m) => !(m.id_mensaje === payload.id_mensaje && m.token_borrado === payload.token_borrado)
+    );
+    save();
+    return { ok: true };
+  }
+
+  return { ok: false, error: 'Acción inválida' };
+}

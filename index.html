@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cápsula 2027 — Sella recuerdos para Año Nuevo</title>
+  <meta name="description" content="Crea tu cápsula del tiempo gratis. Tus amigos dejan recuerdos, predicciones y retos que solo se abren el 1 de enero de 2027." />
+  <meta name="theme-color" content="#fbf9f5" />
+
+  <!-- Tipografía moderna y amigable -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="theme-crema">
+  <!-- Fondo pastel ambiental animado -->
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <!-- Contenedor principal mobile-first -->
+  <div class="app-shell">
+    <!-- Barra superior -->
+    <header class="topbar">
+      <a href="?" class="brand" id="brandLink">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-text">Cápsula <strong>2027</strong></span>
+      </a>
+      <div class="topbar-actions">
+        <button class="btn-ghost btn-sm" id="btnOpenOwnerLogin" title="Entrar con código de dueño">
+          Mi cápsula
+        </button>
+      </div>
+    </header>
+
+    <!-- =========================================================
+         VISTA 1: LANDING / CREAR CÁPSULA
+         ========================================================= -->
+    <main id="viewCreate" class="view active">
+      <section class="hero-card glass-card">
+        <div class="badge-pill">Edición Año Nuevo 2027</div>
+        <h1>Guarda lo que tus amigos no te dicen hoy.</h1>
+        <p class="hero-sub">
+          Crea tu cápsula del tiempo en segundos, sin cuentas ni contraseñas. Comparte tu enlace y descubre todos los mensajes el <strong>1 de enero a medianoche</strong>.
+        </p>
+
+        <!-- Formulario de creación -->
+        <form id="formCreateCapsule" class="form-stack">
+          <div class="input-group">
+            <label for="inputOwnerName">Tu nombre o apodo</label>
+            <input
+              type="text"
+              id="inputOwnerName"
+              maxlength="28"
+              placeholder="Ej. Jonathan"
+              required
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="input-group">
+            <label>Paleta pastel de tu cápsula</label>
+            <div class="theme-selector" id="themeSelector">
+              <button type="button" class="theme-chip active" data-theme="crema">
+                <span class="swatch swatch-crema"></span>
+                Salvia & Crema
+              </button>
+              <button type="button" class="theme-chip" data-theme="lavanda">
+                <span class="swatch swatch-lavanda"></span>
+                Lavanda Cielo
+              </button>
+              <button type="button" class="theme-chip" data-theme="durazno">
+                <span class="swatch swatch-durazno"></span>
+                Durazno Suave
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary btn-lg btn-shimmer" id="btnCreateSubmit">
+            <span>Crear mi cápsula gratis</span>
+            <span class="btn-arrow">→</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Cómo funciona -->
+      <section class="steps-grid">
+        <div class="step-card glass-card">
+          <div class="step-num">01</div>
+          <h3>Comparte tu enlace</h3>
+          <p>Súbelo a tus Stories o mándalo por WhatsApp. Nadie necesita registrarse.</p>
+        </div>
+        <div class="step-card glass-card">
+          <div class="step-num">02</div>
+          <h3>Sellan sus recuerdos</h3>
+          <p>Eligen si dejar una predicción, un agradecimiento, una anécdota o un reto.</p>
+        </div>
+        <div class="step-card glass-card">
+          <div class="step-num">03</div>
+          <h3>Se abre en Año Nuevo</h3>
+          <p>Hasta el 1 de enero de 2027 a las 00:00 todo permanece sellado.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- =========================================================
+         VISTA 2: CÁPSULA (INTERACCIÓN DIRECTA EN 3D)
+         ========================================================= -->
+    <main id="viewCapsule" class="view">
+      <!-- Encabezado de la cápsula -->
+      <section class="capsule-header glass-card">
+        <div class="capsule-status-row">
+          <span class="status-badge" id="capsuleStatusBadge">Sellada hasta 2027</span>
+          <span class="owner-tag hidden" id="ownerModeBadge">Modo Dueño</span>
+        </div>
+
+        <h1 id="capsuleTitle">Cápsula de ...</h1>
+        <p class="capsule-subtitle" id="capsuleSubtitle">
+          Deja un mensaje secreto que se revelará en Año Nuevo.
+        </p>
+
+        <!-- Cuenta regresiva -->
+        <div class="countdown-grid" id="countdownBox">
+          <div class="cd-item">
+            <span class="cd-val" id="cdDays">00</span>
+            <span class="cd-lbl">Días</span>
+          </div>
+          <div class="cd-sep">:</div>
+          <div class="cd-item">
+            <span class="cd-val" id="cdHours">00</span>
+            <span class="cd-lbl">Horas</span>
+          </div>
+          <div class="cd-sep">:</div>
+          <div class="cd-item">
+            <span class="cd-val" id="cdMins">00</span>
+            <span class="cd-lbl">Min</span>
+          </div>
+          <div class="cd-sep">:</div>
+          <div class="cd-item">
+            <span class="cd-val" id="cdSecs">00</span>
+            <span class="cd-lbl">Seg</span>
+          </div>
+        </div>
+
+        <!-- Escenario 3D interactivo de la Cápsula -->
+        <div class="capsule-3d-stage">
+          <div class="capsule-3d-wrapper" id="capsule3dWrapper">
+            <canvas id="capsule3dCanvas"></canvas>
+            <button type="button" class="btn-shake-jar" id="btnShakeJar" title="Agitar las pelotitas">
+              Agitar frasco
+            </button>
+            <div class="capsule-3d-hint">Toca o arrastra una pelotita, o gira el frasco</div>
+          </div>
+          <div class="jar-counter">
+            <strong id="msgCountNumber">0</strong> recuerdos sellados
+          </div>
+        </div>
+
+        <!-- Acciones principales -->
+        <div class="capsule-actions">
+          <button class="btn-primary btn-lg btn-shimmer" id="btnLeaveMessage">
+            Sellar un recuerdo
+          </button>
+
+          <div class="action-row-secondary">
+            <button class="btn-secondary" id="btnShareCapsule">
+              Compartir enlace
+            </button>
+            <button class="btn-secondary" id="btnDownloadStoryCard">
+              Tarjeta Story
+            </button>
+          </div>
+
+          <a href="?" class="create-own-link" id="linkCreateOwn">
+            ¿Quieres la tuya? Crea tu propia Cápsula 2027 →
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <!-- =========================================================
+         ZONA DE DONACIONES MINIMALISTA
+         ========================================================= -->
+    <section class="donation-card glass-card" aria-label="Apoyar el proyecto">
+      <div class="donation-info">
+        <span class="donation-label">Apoya este proyecto</span>
+        <p class="donation-text">
+          Esta plataforma es gratuita y sin anuncios. Si te gustó, puedes invitarme un café para mantenerla en línea.
+        </p>
+      </div>
+      <div class="donation-actions">
+        <button type="button" class="btn-secondary btn-donate" id="btnOpenDonation">
+          Hacer una donación
+        </button>
+      </div>
+    </section>
+
+    <!-- Footer discreto -->
+    <footer class="app-footer">
+      <p>Cápsula 2027 • Los mensajes son privados hasta la fecha de apertura.</p>
+      <p id="demoModeNotice" class="demo-notice hidden">
+        Modo Demo local activo (conecta tu Google Apps Script en <code>script.js</code> para hacerlo público)
+      </p>
+    </footer>
+  </div>
+
+  <!-- =========================================================
+       MODAL: VER DETALLE DE PELOTITA TOCADA
+       ========================================================= -->
+  <div class="modal-backdrop" id="modalInspectBall" aria-hidden="true">
+    <div class="modal-card glass-card">
+      <div class="modal-header">
+        <div class="inspect-author-wrap">
+          <span class="msg-dot" id="inspectColorDot"></span>
+          <h3 id="inspectAuthorName">Recuerdo</h3>
+        </div>
+        <button class="btn-icon" data-close-modal="modalInspectBall" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="inspect-body">
+        <span class="msg-cat" id="inspectCategory">Predicción</span>
+        <p class="inspect-message" id="inspectMessageText">
+          Mensaje sellado hasta el 1 de enero de 2027 a medianoche.
+        </p>
+        <div class="inspect-actions hidden" id="inspectDeleteWrap">
+          <button type="button" class="btn-delete-msg" id="btnInspectDelete">
+            Borrar mi recuerdo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: DEJAR UN RECUERDO (CON PERSONALIZACIÓN DE ESFERA)
+       ========================================================= -->
+  <div class="modal-backdrop" id="modalLeaveMsg" aria-hidden="true">
+    <div class="modal-card glass-card modal-scrollable">
+      <div class="modal-header">
+        <h3>Sellar un recuerdo</h3>
+        <button class="btn-icon" data-close-modal="modalLeaveMsg" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="formLeaveMessage" class="form-stack">
+        <div class="input-group">
+          <label>Tipo de mensaje</label>
+          <div class="category-grid" id="categorySelector">
+            <button type="button" class="cat-chip active" data-cat="Predicción">Predicción</button>
+            <button type="button" class="cat-chip" data-cat="Agradecimiento">Agradecimiento</button>
+            <button type="button" class="cat-chip" data-cat="Anécdota">Anécdota</button>
+            <button type="button" class="cat-chip" data-cat="Reto">Reto</button>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label for="inputMsgText">Tu mensaje secreto</label>
+          <textarea
+            id="inputMsgText"
+            rows="3"
+            maxlength="320"
+            placeholder="Escribe algo que quieras que lea el 1 de enero de 2027..."
+            required
+          ></textarea>
+          <div class="char-counter"><span id="charCount">0</span>/320</div>
+        </div>
+
+        <div class="input-group">
+          <label for="inputMsgAuthor">Tu firma (nombre o apodo)</label>
+          <input
+            type="text"
+            id="inputMsgAuthor"
+            maxlength="30"
+            placeholder="Ej. Atziri / Tu amigo de la uni"
+            required
+            autocomplete="off"
+          />
+        </div>
+
+        <!-- Personalización de la esfera -->
+        <div class="sphere-customizer">
+          <div class="customizer-top">
+            <div class="customizer-title-wrap">
+              <span class="customizer-title">Personaliza tu esfera 3D</span>
+              <span class="customizer-subtitle" id="sphereStyleLabel">Brillante • Liso</span>
+            </div>
+            <canvas id="spherePreviewCanvas" width="96" height="96" class="sphere-preview-canvas" aria-label="Vista previa de tu esfera"></canvas>
+          </div>
+
+          <div class="input-group">
+            <label>Color</label>
+            <div class="color-dots" id="orbColorSelector">
+              <button type="button" class="color-dot active" data-color="#fda4af" style="--dot:#fda4af" aria-label="Rosa pastel"></button>
+              <button type="button" class="color-dot" data-color="#86efac" style="--dot:#86efac" aria-label="Menta pastel"></button>
+              <button type="button" class="color-dot" data-color="#93c5fd" style="--dot:#93c5fd" aria-label="Cielo pastel"></button>
+              <button type="button" class="color-dot" data-color="#c4b5fd" style="--dot:#c4b5fd" aria-label="Lavanda pastel"></button>
+              <button type="button" class="color-dot" data-color="#fde047" style="--dot:#fde047" aria-label="Vainilla pastel"></button>
+              <button type="button" class="color-dot" data-color="#fdba74" style="--dot:#fdba74" aria-label="Durazno pastel"></button>
+              <button type="button" class="color-dot" data-color="#67e8f9" style="--dot:#67e8f9" aria-label="Aqua pastel"></button>
+              <label class="color-dot color-picker-dot" title="Elegir otro color">
+                <input type="color" id="inputCustomColor" value="#fda4af" aria-label="Color personalizado" />
+                <span>+</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label>Acabado</label>
+            <div class="pill-selector" id="finishSelector">
+              <button type="button" class="mini-chip active" data-finish="g">Brillante</button>
+              <button type="button" class="mini-chip" data-finish="p">Perlado</button>
+              <button type="button" class="mini-chip" data-finish="m">Mate</button>
+              <button type="button" class="mini-chip" data-finish="x">Metálico</button>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label>Diseño</label>
+            <div class="pill-selector" id="patternSelector">
+              <button type="button" class="mini-chip active" data-pattern="s">Liso</button>
+              <button type="button" class="mini-chip" data-pattern="r">Franjas</button>
+              <button type="button" class="mini-chip" data-pattern="d">Lunares</button>
+              <button type="button" class="mini-chip" data-pattern="b">Degradado</button>
+              <button type="button" class="mini-chip" data-pattern="t">Estrellas</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary btn-lg btn-shimmer" id="btnSendMsgSubmit">
+          Sellar en la cápsula
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: CÓDIGO DE DUEÑO GUARDADO (AL CREAR)
+       ========================================================= -->
+  <div class="modal-backdrop" id="modalCreatedSuccess" aria-hidden="true">
+    <div class="modal-card glass-card modal-center">
+      <div class="success-pill">Listo</div>
+      <h3>Tu cápsula está creada</h3>
+      <p class="modal-desc">
+        Guarda este <strong>código secreto</strong>. Lo necesitarás si abres tu cápsula desde otro dispositivo el 1 de enero:
+      </p>
+      <div class="secret-code-box">
+        <span id="createdSecretCode">------</span>
+        <button type="button" class="btn-ghost btn-sm" id="btnCopySecretCode">Copiar</button>
+      </div>
+      <p class="modal-hint">También guardamos tu sesión automáticamente en este navegador.</p>
+      <button type="button" class="btn-primary btn-lg" id="btnGoToCreatedCapsule">
+        Ir a mi cápsula →
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: ENTRAR CON CÓDIGO DE DUEÑO
+       ========================================================= -->
+  <div class="modal-backdrop" id="modalOwnerLogin" aria-hidden="true">
+    <div class="modal-card glass-card">
+      <div class="modal-header">
+        <h3>Entrar a mi cápsula</h3>
+        <button class="btn-icon" data-close-modal="modalOwnerLogin" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="formOwnerLogin" class="form-stack">
+        <div class="input-group">
+          <label for="inputLoginCapsuleId">ID de tu cápsula (los 6 caracteres del enlace)</label>
+          <input
+            type="text"
+            id="inputLoginCapsuleId"
+            maxlength="10"
+            placeholder="Ej. k9x2m4"
+            required
+            autocomplete="off"
+          />
+        </div>
+        <div class="input-group">
+          <label for="inputLoginOwnerCode">Tu código secreto de dueño</label>
+          <input
+            type="text"
+            id="inputLoginOwnerCode"
+            maxlength="12"
+            placeholder="Ej. A7B9C2"
+            required
+            autocomplete="off"
+          />
+        </div>
+        <button type="submit" class="btn-primary btn-lg">
+          Desbloquear vista de dueño
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: DONACIONES
+       ========================================================= -->
+  <div class="modal-backdrop" id="modalDonation" aria-hidden="true">
+    <div class="modal-card glass-card">
+      <div class="modal-header">
+        <h3>Apoyar al creador</h3>
+        <button class="btn-icon" data-close-modal="modalDonation" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="donation-modal-body">
+        <p class="modal-desc">
+          Gracias por usar Cápsula 2027. Cualquier aporte ayuda a mantener el proyecto activo.
+        </p>
+
+        <!-- Transferencia SPEI -->
+        <div class="donation-box" id="speiBox">
+          <div class="donation-box-head">
+            <span class="donation-method-title">Transferencia SPEI (México)</span>
+            <span class="donation-bank" id="donateBankName">Banco</span>
+          </div>
+          <div class="donation-owner" id="donateOwnerName">Titular: Jonathan</div>
+          <div class="clabe-row">
+            <code id="donateClabeNumber">0000 0000 0000 0000 00</code>
+            <button type="button" class="btn-ghost btn-sm" id="btnCopyClabe">Copiar</button>
+          </div>
+        </div>
+
+        <!-- Enlaces externos opcionales -->
+        <div class="donation-links" id="donationExternalLinks">
+          <a href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary hidden" id="linkPaypal">
+            Donar con PayPal
+          </a>
+          <a href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary hidden" id="linkMercadoPago">
+            Mercado Pago
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Canvas oculto para generar tarjeta 9:16 de Instagram Stories -->
+  <canvas id="storyCanvas" width="1080" height="1920" class="hidden"></canvas>
+
+  <!-- Contenedor de notificaciones Toast -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Three.js para la cápsula 3D interactiva -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
