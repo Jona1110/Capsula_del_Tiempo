@@ -7,15 +7,15 @@
   <meta name="description" content="Crea tu cápsula del tiempo gratis. Tus amigos dejan recuerdos, predicciones y retos que solo se abren el 1 de enero de 2027." />
   <meta name="theme-color" content="#fbf9f5" />
 
-  <!-- Tipografía moderna y amigable -->
+  <!-- Tipografía editorial (Fraunces Serif + Plus Jakarta Sans) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,600;1,9..144,300;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="theme-crema">
-  <!-- Fondo pastel ambiental animado -->
+  <!-- Fondo pastel ambiental suave -->
   <div class="bg-orbs" aria-hidden="true">
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
@@ -24,11 +24,11 @@
 
   <!-- Contenedor principal mobile-first -->
   <div class="app-shell">
-    <!-- Barra superior -->
+    <!-- Barra superior minimalista -->
     <header class="topbar">
       <a href="?" class="brand" id="brandLink">
         <span class="brand-dot" aria-hidden="true"></span>
-        <span class="brand-text">Cápsula <strong>2027</strong></span>
+        <span class="brand-text">Cápsula <em>2027</em></span>
       </a>
       <div class="topbar-actions">
         <button class="btn-ghost btn-sm" id="btnOpenOwnerLogin" title="Ir a mi cápsula guardada">
@@ -41,7 +41,7 @@
          VISTA 1: LANDING / CREAR CÁPSULA
          ========================================================= -->
     <main id="viewCreate" class="view active">
-      <!-- Acceso directo si ya tiene una cápsula guardada en este navegador -->
+      <!-- Acceso directo si ya tiene una cápsula guardada -->
       <section class="saved-capsule-banner glass-card hidden" id="savedCapsuleBanner">
         <div class="saved-banner-info">
           <span class="saved-banner-label">Tu cápsula guardada</span>
@@ -53,8 +53,10 @@
       </section>
 
       <section class="hero-card glass-card">
-        <div class="badge-pill">Edición Año Nuevo 2027</div>
-        <h1>Guarda lo que tus amigos no te dicen hoy.</h1>
+        <div class="eyebrow-row">
+          <span class="badge-pill">Edición Año Nuevo 2027</span>
+        </div>
+        <h1>Guarda lo que tus amigos <em>no te dicen</em> hoy.</h1>
         <p class="hero-sub">
           Crea tu cápsula del tiempo en segundos, sin cuentas ni contraseñas. Comparte tu enlace y descubre todos los mensajes el <strong>1 de enero a medianoche</strong>.
         </p>
@@ -74,25 +76,25 @@
           </div>
 
           <div class="input-group">
-            <label>Paleta pastel de tu cápsula</label>
+            <label>Paleta pastel</label>
             <div class="theme-selector" id="themeSelector">
               <button type="button" class="theme-chip active" data-theme="crema">
                 <span class="swatch swatch-crema"></span>
-                Salvia & Crema
+                Salvia
               </button>
               <button type="button" class="theme-chip" data-theme="lavanda">
                 <span class="swatch swatch-lavanda"></span>
-                Lavanda Cielo
+                Lavanda
               </button>
               <button type="button" class="theme-chip" data-theme="durazno">
                 <span class="swatch swatch-durazno"></span>
-                Durazno Suave
+                Durazno
               </button>
             </div>
           </div>
 
           <div class="input-group">
-            <label>Detalle del frasco 3D</label>
+            <label>Detalle de la tapa</label>
             <div class="pill-selector" id="jarStyleSelector">
               <button type="button" class="mini-chip active" data-jar="ribbon">Listón con tu nombre</button>
               <button type="button" class="mini-chip" data-jar="seal">Sello dorado</button>
@@ -107,34 +109,39 @@
         </form>
       </section>
 
-      <!-- Cómo funciona -->
+      <!-- Cómo funciona (minimalista con línea editorial) -->
       <section class="steps-grid">
-        <div class="step-card glass-card">
+        <div class="step-card">
           <div class="step-num">01</div>
-          <h3>Comparte tu enlace</h3>
-          <p>Súbelo a tus Stories o mándalo por WhatsApp. Nadie necesita registrarse.</p>
+          <div>
+            <h3>Comparte tu enlace</h3>
+            <p>Súbelo a tus Stories o mándalo por WhatsApp. Nadie necesita registrarse.</p>
+          </div>
         </div>
-        <div class="step-card glass-card">
+        <div class="step-card">
           <div class="step-num">02</div>
-          <h3>Sellan sus recuerdos</h3>
-          <p>Eligen si dejar una predicción, un agradecimiento, una anécdota o un reto.</p>
+          <div>
+            <h3>Sellan sus recuerdos</h3>
+            <p>Eligen si dejar una predicción, un agradecimiento, una anécdota o un reto.</p>
+          </div>
         </div>
-        <div class="step-card glass-card">
+        <div class="step-card">
           <div class="step-num">03</div>
-          <h3>Se abre en Año Nuevo</h3>
-          <p>Hasta el 1 de enero de 2027 a las 00:00 todo permanece sellado.</p>
+          <div>
+            <h3>Se abre en Año Nuevo</h3>
+            <p>Hasta el 1 de enero de 2027 a las 00:00 todo permanece sellado.</p>
+          </div>
         </div>
       </section>
     </main>
 
     <!-- =========================================================
-         VISTA 2: CÁPSULA (INTERACCIÓN DIRECTA EN 3D)
+         VISTA 2: CÁPSULA (MINIMALISTA + ESCENARIO 3D ABIERTO)
          ========================================================= -->
     <main id="viewCapsule" class="view">
-      <!-- Encabezado de la cápsula -->
-      <section class="capsule-header glass-card">
+      <section class="capsule-header">
         <div class="capsule-status-row">
-          <span class="status-badge" id="capsuleStatusBadge">Sellada hasta 2027</span>
+          <span class="status-badge" id="capsuleStatusBadge">Sellada hasta el 1 de enero</span>
           <span class="owner-tag hidden" id="ownerModeBadge">Modo Dueño</span>
         </div>
 
@@ -143,40 +150,42 @@
           Deja un mensaje secreto que se revelará en Año Nuevo.
         </p>
 
-        <!-- Cuenta regresiva -->
+        <!-- Cuenta regresiva tipográfica limpia -->
         <div class="countdown-grid" id="countdownBox">
           <div class="cd-item">
             <span class="cd-val" id="cdDays">00</span>
             <span class="cd-lbl">Días</span>
           </div>
-          <div class="cd-sep">:</div>
+          <div class="cd-sep" aria-hidden="true">/</div>
           <div class="cd-item">
             <span class="cd-val" id="cdHours">00</span>
             <span class="cd-lbl">Horas</span>
           </div>
-          <div class="cd-sep">:</div>
+          <div class="cd-sep" aria-hidden="true">/</div>
           <div class="cd-item">
             <span class="cd-val" id="cdMins">00</span>
             <span class="cd-lbl">Min</span>
           </div>
-          <div class="cd-sep">:</div>
+          <div class="cd-sep" aria-hidden="true">/</div>
           <div class="cd-item">
             <span class="cd-val" id="cdSecs">00</span>
             <span class="cd-lbl">Seg</span>
           </div>
         </div>
 
-        <!-- Escenario 3D interactivo de la Cápsula -->
+        <!-- Escenario 3D integrado sin recuadro pesado -->
         <div class="capsule-3d-stage">
           <div class="capsule-3d-wrapper" id="capsule3dWrapper">
             <canvas id="capsule3dCanvas"></canvas>
             <button type="button" class="btn-shake-jar" id="btnShakeJar" title="Agitar las pelotitas">
               Agitar frasco
             </button>
-            <div class="capsule-3d-hint">Toca o arrastra una pelotita, o gira el frasco</div>
           </div>
-          <div class="jar-counter">
-            <strong id="msgCountNumber">0</strong> recuerdos sellados
+          <div class="jar-meta-bar">
+            <div class="jar-counter">
+              <strong id="msgCountNumber">0</strong> recuerdos sellados
+            </div>
+            <div class="capsule-3d-hint">Toca o arrastra una pelotita, o gira el frasco</div>
           </div>
         </div>
 
@@ -205,11 +214,11 @@
     <!-- =========================================================
          ZONA DE DONACIONES MINIMALISTA
          ========================================================= -->
-    <section class="donation-card glass-card" aria-label="Apoyar el proyecto">
+    <section class="donation-card" aria-label="Apoyar el proyecto">
       <div class="donation-info">
         <span class="donation-label">Apoya este proyecto</span>
         <p class="donation-text">
-          Esta plataforma es gratuita y sin anuncios. Si te gustó, puedes invitarme un café para mantenerla en línea.
+          Plataforma gratuita y sin anuncios. Si te gustó, puedes invitarme un café.
         </p>
       </div>
       <div class="donation-actions">
